@@ -38,6 +38,7 @@ export interface Order {
   idSucursal: string;
   products: { id: string; name: string; quantity: number; price: number }[];
   tipoEntrega?: 'a_domicilio' | 'para_llevar' | 'para_comer_aqui' | 'para_recoger' | 'por_app';
+  metodoPago?: 'efectivo' | 'tarjeta' | 'transferencia' | string;
   repartidorId?: string | null;
   lat?: number;
   lng?: number;
@@ -436,6 +437,7 @@ const mapDbToOrder = (row: any): Order => ({
   idSucursal: row.id_sucursal,
   products: Array.isArray(row.productos) ? row.productos : [],
   tipoEntrega: row.tipo_entrega || "a_domicilio",
+  metodoPago: row.metodo_pago || "efectivo",
   repartidorId: row.repartidor_id || null,
   lat: row.lat ? Number(row.lat) : undefined,
   lng: row.lng ? Number(row.lng) : undefined
@@ -452,6 +454,7 @@ const mapOrderToDb = (order: Order) => ({
   id_sucursal: order.idSucursal,
   productos: order.products,
   tipo_entrega: order.tipoEntrega || 'a_domicilio',
+  metodo_pago: order.metodoPago || 'efectivo',
   repartidor_id: order.repartidorId || null,
   lat: order.lat || null,
   lng: order.lng || null
@@ -622,10 +625,10 @@ const INITIAL_BRANCHES: Branch[] = [
 ];
 
 // Helper: Call server-side Resend Email Router
-const sendNotificationEmail = async (to: string, subject: string, html: string) => {
+const sendNotificationEmail = async (to: string | string[], subject: string, html: string) => {
   const emailApiUrl = process.env.NEXT_PUBLIC_EMAIL_API_URL || "/api/send-email";
 
-  console.log(`[Notificación por Correo] Destinatario: ${to} | Asunto: ${subject}`);
+  console.log(`[Notificación por Correo] Destinatario: ${Array.isArray(to) ? to.join(", ") : to} | Asunto: ${subject}`);
 
   try {
     const res = await fetch(emailApiUrl, {
@@ -641,6 +644,149 @@ const sendNotificationEmail = async (to: string, subject: string, html: string) 
     }
   } catch (err) {
     console.warn("Could not connect to email notification endpoint. This is expected in static export mode if no NEXT_PUBLIC_EMAIL_API_URL is configured.", err);
+  }
+};
+
+// Helper: Find brokers affiliated with a client companyId and send them an order email notification
+const notifyAffiliatedBrokersByEmail = async (
+  companyId: string,
+  details: {
+    orderId: string;
+    customerName: string;
+    phone?: string;
+    address: string;
+    total: number;
+    shippingCost?: number;
+    tipoEntrega?: string;
+    idSucursal?: string;
+    itemsText: string;
+    brokerNotes?: string;
+    customBrokerEmail?: string;
+  }
+) => {
+  try {
+    const targetCompanyId = String(companyId || "").trim().toLowerCase();
+    const recipientEmails = new Set<string>();
+
+    if (details.customBrokerEmail && details.customBrokerEmail.trim()) {
+      details.customBrokerEmail
+        .split(",")
+        .map((e) => e.trim())
+        .filter(Boolean)
+        .forEach((e) => recipientEmails.add(e));
+    }
+
+    // 1. Lookup affiliated brokers in Supabase 'brokers' table
+    const { data: brokersRows } = await supabase.from("brokers").select("*");
+    const matchedBrokerNames: string[] = [];
+
+    if (brokersRows && Array.isArray(brokersRows)) {
+      brokersRows.forEach((b: any) => {
+        let companies: string[] = [];
+        const raw = b.empresas_asociadas;
+        if (Array.isArray(raw)) {
+          companies = raw.map((x: any) => String(x).trim().toLowerCase());
+        } else if (typeof raw === "string" && raw.trim()) {
+          try {
+            const parsed = JSON.parse(raw);
+            if (Array.isArray(parsed)) {
+              companies = parsed.map((x: any) => String(x).trim().toLowerCase());
+            } else {
+              companies = raw.split(",").map((x) => x.trim().toLowerCase());
+            }
+          } catch {
+            companies = raw.split(",").map((x) => x.trim().toLowerCase());
+          }
+        }
+
+        const isAffiliated =
+          targetCompanyId &&
+          (companies.includes(targetCompanyId) ||
+            (brokersRows.length === 1 && companies.length === 0));
+
+        if (isAffiliated) {
+          const email = String(b.email || b.mail || b.correo || "").trim();
+          if (email) {
+            recipientEmails.add(email);
+            matchedBrokerNames.push(b.name || b.nombre || email);
+          }
+        }
+      });
+    }
+
+    if (recipientEmails.size === 0) {
+      console.log("No affiliated broker email found for company:", companyId);
+      return;
+    }
+
+    // 2. Lookup Company and Branch names for context
+    let companyName = companyId || "Negocio Afiliado";
+    if (companyId) {
+      const { data: compRow } = await supabase
+        .from("Empresa")
+        .select("NombreEmpresa, Nombre_Empresa")
+        .eq("idEmpresa", companyId)
+        .maybeSingle();
+      if (compRow) {
+        companyName = (compRow as any).NombreEmpresa || (compRow as any).Nombre_Empresa || companyName;
+      }
+    }
+
+    let branchName = details.idSucursal || "Sucursal Principal";
+    let branchAddress = "";
+    if (details.idSucursal) {
+      const { data: branchRow } = await supabase
+        .from("Sucursales")
+        .select("NombreSucursal, DireccionSucursal")
+        .eq("IDSucursal", details.idSucursal)
+        .maybeSingle();
+      if (branchRow) {
+        branchName = (branchRow as any).NombreSucursal || branchName;
+        branchAddress = (branchRow as any).DireccionSucursal || "";
+      }
+    }
+
+    const tipoLabel =
+      details.tipoEntrega === "para_llevar"
+        ? "Pedido para Llevar"
+        : details.tipoEntrega === "a_domicilio"
+          ? "Pedido a Domicilio"
+          : "Pedido para Llevar / Entrega";
+
+    const subject = `Nuevo ${tipoLabel} - ${companyName} (#${String(details.orderId).slice(0, 8).toUpperCase()})`;
+
+    const emailHtml = `
+      <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; padding: 24px; border: 1px solid #e2e8f0; border-radius: 8px; max-width: 600px; color: #0f172a; background: #ffffff;">
+        <div style="border-bottom: 2px solid #F7340C; padding-bottom: 12px; margin-bottom: 16px;">
+          <h2 style="color: #0f172a; margin: 0; font-size: 18px;">Nuevo ${tipoLabel}</h2>
+          <p style="margin: 4px 0 0; font-size: 13px; color: #475569;">
+            El cliente afiliado <strong>${companyName}</strong> ha registrado un nuevo pedido para llevar.
+          </p>
+        </div>
+
+        <div style="background-color: #f8fafc; border: 1px solid #e2e8f0; padding: 16px; border-radius: 6px; margin-bottom: 16px; font-size: 14px; line-height: 1.6;">
+          <div><strong>Negocio:</strong> ${companyName}</div>
+          <div><strong>Sucursal:</strong> ${branchName}${branchAddress ? ` (${branchAddress})` : ""}</div>
+          <div><strong>Folio:</strong> #${details.orderId}</div>
+          <div><strong>Modalidad:</strong> <span style="color: #F7340C; font-weight: 600;">${tipoLabel}</span></div>
+          <hr style="border: none; border-top: 1px solid #e2e8f0; margin: 10px 0;" />
+          <div><strong>Cliente Final:</strong> ${details.customerName}${details.phone ? ` • Tel: ${details.phone}` : ""}</div>
+          <div><strong>Dirección / Destino:</strong> ${details.address || "Recolección en sucursal"}</div>
+          <div><strong>Productos:</strong> ${details.itemsText}</div>
+          ${details.shippingCost ? `<div><strong>Costo de Envío:</strong> $${Number(details.shippingCost).toFixed(2)} MXN</div>` : ""}
+          <div><strong>Total del Pedido:</strong> <span style="font-weight: 700;">$${Number(details.total || 0).toFixed(2)} MXN</span></div>
+          ${details.brokerNotes ? `<div style="margin-top: 8px; padding: 8px 10px; background: #ffffff; border-left: 3px solid #F7340C;"><strong>Notas para el Broker:</strong> ${details.brokerNotes}</div>` : ""}
+        </div>
+
+        <p style="font-size: 12px; color: #64748b; margin: 0;">
+          Notificación enviada automáticamente al Broker (${matchedBrokerNames.join(", ") || Array.from(recipientEmails).join(", ")}) desde Reparto Control.
+        </p>
+      </div>
+    `;
+
+    await sendNotificationEmail(Array.from(recipientEmails), subject, emailHtml);
+  } catch (err) {
+    console.warn("Error notifying affiliated brokers by email:", err);
   }
 };
 
@@ -1287,23 +1433,15 @@ export const DashboardProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       }, 100);
     }
 
-    // 3. Dispatch Email Alert via Resend
-    const emailHtml = `
-      <div style="font-family: sans-serif; padding: 20px; border: 1px solid #eaeaea; border-radius: 10px; max-width: 600px;">
-        <h2 style="color: #F7340C; border-bottom: 2px solid #F7340C; padding-bottom: 10px; margin-top: 0;">📦 Nuevo Pedido Registrado</h2>
-        <p>Hola Dispatcher,</p>
-        <p>Se ha registrado una nueva entrega en la plataforma esperando asignación:</p>
-        <div style="background-color: #f9f9f9; padding: 15px; border-radius: 5px; margin: 15px 0;">
-          <strong>Información del Envío:</strong><br/>
-          • Cliente: ${newDelivery.customer}<br/>
-          • Dirección: ${newDelivery.address}<br/>
-          • Items: ${newDelivery.items}<br/>
-          • Estatus: <span style="color: #d97706; font-weight: bold;">Pendiente por Asignar</span>
-        </div>
-        <p style="font-size: 0.85rem; color: #666;">Sistema de Notificación Automática Reparto Control.</p>
-      </div>
-    `;
-    sendNotificationEmail("admin@reparto.mx", `📦 Nuevo Envío Registrado - ${newDelivery.customer}`, emailHtml);
+    // 3. Dispatch Email Alert to Affiliated Broker(s) via Resend
+    notifyAffiliatedBrokersByEmail(currentCompanyId, {
+      orderId: newDelivery.orderId || newDelivery.id,
+      customerName: newDelivery.customer,
+      address: newDelivery.address,
+      total: 0,
+      tipoEntrega: "para_llevar",
+      itemsText: newDelivery.items,
+    });
   };
 
   const assignDelivery = async (deliveryId: string, driverId: string) => {
@@ -1883,10 +2021,75 @@ export const DashboardProvider: React.FC<{ children: React.ReactNode }> = ({ chi
 
     if (isSupabaseEnabledRef.current) {
       try {
-        const { error } = await supabase.from("ordenes").insert(mapOrderToDb(newOrder));
-        if (error) throw error;
+        const dbPayload: any = mapOrderToDb(newOrder);
+        const { error } = await supabase.from("ordenes").insert(dbPayload);
+        if (error) {
+          // Safe fallback if 'metodo_pago' column has not been added to 'ordenes' yet
+          const { metodo_pago, ...fallbackPayload } = dbPayload;
+          const { error: retryErr } = await supabase.from("ordenes").insert(fallbackPayload);
+          if (retryErr) throw retryErr;
+        }
       } catch (err) {
         console.error("Error inserting order in Supabase:", err);
+      }
+    }
+
+    // Notify affiliated broker(s) by email and register in 'deliveries' whenever the client creates a takeaway/delivery order ("para_llevar" or "a_domicilio")
+    const extraData = orderData as any;
+    const isTakeawayOrDelivery =
+      newOrder.tipoEntrega === "para_llevar" || newOrder.tipoEntrega === "a_domicilio";
+
+    if (isTakeawayOrDelivery) {
+      const itemsText = Array.isArray(newOrder.products)
+        ? newOrder.products.map((p) => `${p.quantity}x ${p.name}`).join(", ")
+        : "";
+
+      const linkedDelivery: Delivery = {
+        id: `del-${Date.now()}`,
+        customer: newOrder.customerName,
+        address: newOrder.address,
+        status: newOrder.repartidorId ? "assigned" : "pending",
+        lat: newOrder.lat || 25.6866,
+        lng: newOrder.lng || -100.3161,
+        driverId: newOrder.repartidorId || null,
+        items: itemsText,
+        createdTime: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
+        deliveredTime: null,
+        idEmpresa: companyId,
+        orderId: newOrder.id,
+      };
+
+      setDeliveries((prev) => [linkedDelivery, ...prev]);
+
+      if (isSupabaseEnabledRef.current) {
+        try {
+          const basePayload: any = {
+            ...mapDeliveryToDb(linkedDelivery),
+            monto_envio: Number(extraData.shippingCost || 45),
+          };
+          const { error: delInsertErr } = await supabase.from("deliveries").insert(basePayload);
+          if (delInsertErr) {
+            await supabase.from("deliveries").insert(mapDeliveryToDb(linkedDelivery));
+          }
+        } catch (err) {
+          console.warn("Could not auto-insert linked delivery for order:", err);
+        }
+      }
+
+      if (extraData.notifyBroker !== false) {
+        notifyAffiliatedBrokersByEmail(companyId, {
+          orderId: newOrder.id,
+          customerName: newOrder.customerName,
+          phone: newOrder.phone,
+          address: newOrder.address,
+          total: newOrder.total,
+          shippingCost: extraData.shippingCost,
+          tipoEntrega: newOrder.tipoEntrega,
+          idSucursal: newOrder.idSucursal,
+          itemsText,
+          brokerNotes: extraData.brokerNotes,
+          customBrokerEmail: extraData.brokerEmail,
+        });
       }
     }
   };

@@ -2,7 +2,7 @@
 
 import React from "react";
 import styles from "./Navbar.module.css";
-import { useDashboard } from "../context/DashboardContext";
+import { Menu } from "lucide-react";
 
 interface NavbarProps {
   activeTab: string;
@@ -76,8 +76,12 @@ export const Navbar: React.FC<NavbarProps> = ({ activeTab }) => {
       subtitle: "Registro y seguimiento de todas las órdenes y entregas gestionadas por tu red"
     },
     "broker-companies": {
-      title: "Gestión de Sucursales y Tarifas",
-      subtitle: "Administración de ubicación, link de Google Maps, fotos y tarifas de envío por sucursal"
+      title: "Gestión de Negocios",
+      subtitle: "Administración de negocios afiliados, sucursales, ubicación GPS, fotos y tarifas de envío"
+    },
+    "broker-client-customization": {
+      title: "Personalización de Empresas",
+      subtitle: "Configuración de marca, logotipo, colores y tienda en línea de las empresas"
     },
 
     // Repartidor
@@ -94,15 +98,18 @@ export const Navbar: React.FC<NavbarProps> = ({ activeTab }) => {
 
   return (
     <header className={styles.navbar}>
-      <div className={styles.titleSection}>
-        <h1 className={styles.title}>{currentTabInfo.title}</h1>
-        <p className={styles.subtitle}>{currentTabInfo.subtitle}</p>
-      </div>
-
-      <div className={styles.controlsSection}>
-        <div className={styles.versionBadge}>
-          <span className={styles.versionLabel}>Versión</span>
-          <span className={styles.versionValue}>0.0.2</span>
+      <div className={styles.leftRow}>
+        <button
+          type="button"
+          className={styles.mobileMenuBtn}
+          onClick={() => window.dispatchEvent(new Event("reparto:toggle-mobile-menu"))}
+          aria-label="Abrir menú"
+        >
+          <Menu size={20} />
+        </button>
+        <div className={styles.titleSection}>
+          <h1 className={styles.title}>{currentTabInfo.title}</h1>
+          <p className={styles.subtitle}>{currentTabInfo.subtitle}</p>
         </div>
       </div>
     </header>

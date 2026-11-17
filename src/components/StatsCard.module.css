@@ -93,3 +93,18 @@
   border-radius: 2px;
   transition: width var(--transition-slow);
 }
+
+@media (max-width: 768px) {
+  .card {
+    padding: 14px;
+    min-height: 96px;
+  }
+
+  .value {
+    font-size: 1.35rem;
+  }
+
+  .title {
+    font-size: 0.78rem;
+  }
+}

@@ -337,6 +337,53 @@ export default function Login() {
       return;
     }
 
+    if (authErrorMsg && authErrorMsg.toLowerCase().includes("email not confirmed")) {
+      try {
+        const cleanMail = email.trim().toLowerCase();
+        const { data: posUser } = await supabase
+          .from("users")
+          .select("*")
+          .eq("mail", cleanMail)
+          .maybeSingle();
+
+        if (posUser) {
+          let companyName = "Empresa Asociada";
+          let companyLogo = "";
+          if (posUser.IDEmpresa) {
+            const { data: dbCompany } = await supabase
+              .from("Empresa")
+              .select("NombreEmpresa, logoEmpresa")
+              .eq("idEmpresa", posUser.IDEmpresa)
+              .maybeSingle();
+            if (dbCompany) {
+              companyName = dbCompany.NombreEmpresa || companyName;
+              companyLogo = dbCompany.logoEmpresa || "";
+            }
+          }
+
+          localStorage.setItem("reparto_logged_in", "true");
+          localStorage.setItem(
+            "reparto_user_profile",
+            JSON.stringify({
+              name: posUser.name,
+              role: posUser.Rol || "Punto de Venta",
+              email: posUser.mail,
+              companyName,
+              companyLogo,
+              IDEmpresa: posUser.IDEmpresa,
+              superAdmin: Boolean(posUser.superAdmin),
+              isAdmin: posUser.isAdmin !== false,
+              authProvider: "supabase"
+            })
+          );
+          router.push("/dashboard");
+          return;
+        }
+      } catch (e) {
+        console.warn("Could not verify unconfirmed POS user:", e);
+      }
+    }
+
     if (authErrorMsg) {
       if (authErrorMsg.toLowerCase().includes("email not confirmed")) {
         setError("El correo electrónico aún no ha sido confirmado. Revisa tu bandeja de entrada o confirma la cuenta en Supabase.");

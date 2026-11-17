@@ -8,6 +8,7 @@ html,
 body {
   width: 100%;
   height: 100%;
+  height: 100dvh;
   background-color: var(--bg-primary);
   color: var(--text-primary);
   font-family: var(--font-family);
@@ -53,29 +54,26 @@ button {
   background: rgba(0, 0, 0, 0.25);
 }
 
-/* Glassmorphism Classes */
+/* Clean Surface Classes */
 .glass-panel {
-  background: var(--glass-bg);
-  backdrop-filter: var(--glass-blur);
-  -webkit-backdrop-filter: var(--glass-blur);
-  border: var(--glass-border);
-  box-shadow: var(--glass-shadow);
+  background: #ffffff;
+  border: 1px solid var(--border-color);
   border-radius: var(--radius-md);
+  min-width: 0;
+  max-width: 100%;
 }
 
 .glass-card {
-  background: var(--bg-card);
+  background: #ffffff;
   border: 1px solid var(--border-color);
-  box-shadow: 0 4px 20px 0 rgba(0, 0, 0, 0.15);
   border-radius: var(--radius-md);
-  transition: all var(--transition-normal);
+  transition: border-color var(--transition-fast);
+  min-width: 0;
+  max-width: 100%;
 }
 
 .glass-card:hover {
-  background: var(--bg-card-hover);
   border-color: var(--border-color-hover);
-  transform: translateY(-2px);
-  box-shadow: 0 6px 24px 0 rgba(0, 0, 0, 0.25);
 }
 
 /* Leaflet Overrides for clean light map */
@@ -168,4 +166,96 @@ button {
 
 .fade-in {
   animation: fadeIn var(--transition-normal) forwards;
+}
+
+/* Mobile Responsive Overrides */
+@media (max-width: 768px) {
+  .glass-panel,
+  .glass-card {
+    padding: 14px !important;
+  }
+
+  /* Collapse multi-column inline grids on mobile screens */
+  div[style*="grid-template-columns: 1fr 380px"],
+  div[style*="grid-template-columns: 1fr 340px"],
+  div[style*="grid-template-columns: 1fr 1fr 1fr"],
+  div[style*="grid-template-columns: 1.2fr 1fr 1fr"],
+  div[style*="grid-template-columns: 1fr 1fr"],
+  div[style*="grid-template-columns: 1.1fr 1fr"],
+  div[style*="grid-template-columns: 1.2fr 1fr"],
+  div[style*="grid-template-columns: 2fr 1fr"],
+  div[style*="grid-template-columns: 1fr 2fr"],
+  div[style*="repeat(5"],
+  div[style*="repeat(4"],
+  div[style*="minmax(380px"],
+  div[style*="minmax(340px"],
+  div[style*="minmax(320px"],
+  div[style*="minmax(300px"],
+  div[style*="minmax(290px"],
+  div[style*="minmax(280px"],
+  div[style*="minmax(260px"] {
+    grid-template-columns: 1fr !important;
+  }
+
+  /* Distance tariff rows inside sucursal modal: 2 columns on mobile */
+  div[style*="grid-template-columns: 1fr 1fr 1fr auto"] {
+    grid-template-columns: 1fr 1fr !important;
+  }
+
+  /* Compact KPI strips and product grids into 2 columns on mobile */
+  div[style*="minmax(140px"],
+  div[style*="minmax(150px"],
+  div[style*="minmax(160px"],
+  div[style*="minmax(170px"],
+  div[style*="minmax(200px"],
+  div[style*="minmax(220px"] {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+    gap: 10px !important;
+  }
+
+  /* Ensure search containers and inputs fit mobile width */
+  div[style*="min-width: 260px"],
+  div[style*="min-width: 240px"],
+  div[style*="min-width: 280px"],
+  div[style*="min-width: 210px"],
+  div[style*="min-width: 200px"] {
+    min-width: 0 !important;
+    width: 100% !important;
+    max-width: 100% !important;
+  }
+
+  /* Wrap header rows on mobile so titles and action buttons never collide */
+  .glass-panel > div[style*="justify-content: space-between"] {
+    flex-wrap: wrap !important;
+    gap: 10px !important;
+  }
+
+  /* Modal dialog responsiveness on mobile */
+  div[style*="position: fixed"][style*="z-index"] {
+    padding: 8px !important;
+  }
+
+  div[style*="position: fixed"][style*="z-index"] > div {
+    width: 100% !important;
+    max-width: 100% !important;
+    max-height: calc(100dvh - 16px) !important;
+    border-radius: 12px !important;
+  }
+}
+
+@media (max-width: 480px) {
+  div[style*="repeat(3, 1fr)"] {
+    grid-template-columns: 1fr !important;
+    gap: 8px !important;
+  }
+
+  div[style*="minmax(140px"],
+  div[style*="minmax(150px"],
+  div[style*="minmax(160px"],
+  div[style*="minmax(170px"],
+  div[style*="minmax(200px"],
+  div[style*="minmax(220px"] {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+    gap: 8px !important;
+  }
 }

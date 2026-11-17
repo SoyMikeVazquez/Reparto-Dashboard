@@ -21,7 +21,9 @@ import {
   TrendingUp,
   Percent,
   Wallet,
-  Globe
+  Globe,
+  Menu,
+  X
 } from "lucide-react";
 
 interface SidebarProps {
@@ -42,6 +44,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
   userRole: userRoleProp 
 }) => {
   const [isCollapsed, setIsCollapsed] = useState(false);
+  const [isMobileOpen, setIsMobileOpen] = useState(false);
   const [userName, setUserName] = useState("Admin Demo");
   const [userRole, setUserRole] = useState(userRoleProp || "Administrador");
   const [companyName, setCompanyName] = useState("");
@@ -111,6 +114,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
     navItems = [
       { id: "admin-earnings", label: "Gestor de ganancias", icon: DollarSign },
       { id: "create-company", label: "Creador de empresas", icon: Building },
+      { id: "broker-client-customization", label: "Personalización de empresas", icon: Globe },
       { id: "create-broker", label: "Creador de Brokers", icon: Users },
       { id: "broker-earnings", label: "Gestor de ingresos de Brokers", icon: TrendingUp },
       { id: "driver-earnings", label: "Gestor de ingresos de Repartidores", icon: Truck },
@@ -118,9 +122,10 @@ export const Sidebar: React.FC<SidebarProps> = ({
   } else if (isBroker) {
     navItems = [
       { id: "broker-my-earnings", label: "Gestión de ingresos", icon: TrendingUp },
+      { id: "broker-companies", label: "Gestión de negocios", icon: Building },
+      { id: "broker-client-customization", label: "Personalización de clientes", icon: Globe },
       { id: "broker-drivers", label: "Gestión de repartidores", icon: Truck },
       { id: "broker-order-history", label: "Historial de pedidos", icon: ClipboardList },
-      { id: "broker-companies", label: "Gestión de sucursales", icon: Store },
     ];
   } else if (isRepartidor) {
     navItems = [
@@ -139,71 +144,127 @@ export const Sidebar: React.FC<SidebarProps> = ({
     ];
   }
 
+  useEffect(() => {
+    const handleToggleMobileMenu = () => setIsMobileOpen((prev) => !prev);
+    window.addEventListener("reparto:toggle-mobile-menu", handleToggleMobileMenu);
+    return () => window.removeEventListener("reparto:toggle-mobile-menu", handleToggleMobileMenu);
+  }, []);
+
+  const handleSelectTab = (tabId: string) => {
+    setActiveTab(tabId);
+    setIsMobileOpen(false);
+  };
+
   return (
-    <div className={`${styles.sidebar} ${isCollapsed ? styles.collapsed : ""}`}>
-      <div className={styles.brand}>
-        {!superAdmin && companyLogo && !logoError ? (
-          <img 
-            src={companyLogo} 
-            alt="Logo Empresa" 
-            className={styles.companyLogoImg} 
-            onError={() => setLogoError(true)}
-          />
-        ) : (
-          <img 
-            src="/logo oficial.png" 
-            alt="Reparto Logo" 
-            className={styles.platformLogoImg} 
-          />
-        )}
-        <span className={styles.brandName}>
-          {superAdmin ? "Reparto Global" : isBroker ? "Broker Console" : (companyName || "Reparto Control")}
-        </span>
+    <>
+      {/* Mobile Backdrop Overlay */}
+      {isMobileOpen && (
+        <div
+          className={styles.mobileOverlay}
+          onClick={() => setIsMobileOpen(false)}
+        />
+      )}
+
+      <div className={`${styles.sidebar} ${isCollapsed ? styles.collapsed : ""} ${isMobileOpen ? styles.mobileOpen : ""}`}>
+        <div className={styles.brand}>
+          <button
+            type="button"
+            className={styles.mobileCloseBtn}
+            onClick={() => setIsMobileOpen(false)}
+            aria-label="Cerrar menú"
+          >
+            <X size={20} />
+          </button>
+          {!superAdmin && companyLogo && !logoError ? (
+            <img 
+              src={companyLogo} 
+              alt="Logo Empresa" 
+              className={styles.companyLogoImg} 
+              onError={() => setLogoError(true)}
+            />
+          ) : (
+            <img 
+              src="/logo oficial.png" 
+              alt="Reparto Logo" 
+              className={styles.platformLogoImg} 
+            />
+          )}
+          <span className={styles.brandName}>
+            {superAdmin ? "Reparto Global" : isBroker ? "Broker Console" : (companyName || "Reparto Control")}
+          </span>
+        </div>
+
+        <nav className={styles.nav}>
+          {navItems.map((item) => {
+            const Icon = item.icon;
+            const isActive = activeTab === item.id;
+            return (
+              <div
+                key={item.id}
+                onClick={() => handleSelectTab(item.id)}
+                className={`${styles.navLink} ${isActive ? styles.activeLink : ""}`}
+              >
+                {isActive && <div className={styles.activeIndicator} />}
+                <Icon size={20} style={{ flexShrink: 0 }} />
+                <span className={styles.linkLabel}>{item.label}</span>
+              </div>
+            );
+          })}
+        </nav>
+
+        <button 
+          onClick={() => setIsCollapsed(!isCollapsed)} 
+          className={styles.toggleBtn}
+          aria-label="Toggle Sidebar"
+        >
+          {isCollapsed ? <ChevronRight size={16} /> : <ChevronLeft size={16} />}
+        </button>
+
+        <div className={styles.footer}>
+          <div className={styles.avatar}>{getInitials(userName)}</div>
+          <div className={styles.footerInfo}>
+            <span className={styles.userName}>{userName}</span>
+            <span className={styles.userRole} style={{ whiteSpace: "normal" }}>
+              {userRole} {companyName ? `• ${companyName}` : ""}
+            </span>
+          </div>
+          <button 
+            onClick={onLogout} 
+            style={{ marginLeft: "auto", color: "var(--danger)", padding: "6px" }}
+            title="Cerrar Sesión"
+          >
+            <LogOut size={18} />
+          </button>
+        </div>
       </div>
 
-      <nav className={styles.nav}>
+      {/* Mobile Bottom Navigation Bar */}
+      <nav className={styles.mobileBottomNav} aria-label="Navegación móvil">
         {navItems.map((item) => {
           const Icon = item.icon;
           const isActive = activeTab === item.id;
           return (
-            <div
+            <button
               key={item.id}
-              onClick={() => setActiveTab(item.id)}
-              className={`${styles.navLink} ${isActive ? styles.activeLink : ""}`}
+              type="button"
+              onClick={() => handleSelectTab(item.id)}
+              className={`${styles.mobileBottomNavItem} ${isActive ? styles.mobileBottomNavItemActive : ""}`}
             >
-              {isActive && <div className={styles.activeIndicator} />}
-              <Icon size={20} />
-              <span className={styles.linkLabel}>{item.label}</span>
-            </div>
+              <Icon size={19} />
+              <span className={styles.mobileBottomNavLabel}>{item.label}</span>
+            </button>
           );
         })}
-      </nav>
-
-      <button 
-        onClick={() => setIsCollapsed(!isCollapsed)} 
-        className={styles.toggleBtn}
-        aria-label="Toggle Sidebar"
-      >
-        {isCollapsed ? <ChevronRight size={16} /> : <ChevronLeft size={16} />}
-      </button>
-
-      <div className={styles.footer}>
-        <div className={styles.avatar}>{getInitials(userName)}</div>
-        <div className={styles.footerInfo}>
-          <span className={styles.userName}>{userName}</span>
-          <span className={styles.userRole} style={{ whiteSpace: "normal" }}>
-            {userRole} {companyName ? `• ${companyName}` : ""}
-          </span>
-        </div>
-        <button 
-          onClick={onLogout} 
-          style={{ marginLeft: "auto", color: "var(--danger)", padding: "4px" }}
-          title="Cerrar Sesión"
+        <button
+          type="button"
+          onClick={() => setIsMobileOpen(true)}
+          className={styles.mobileBottomNavItem}
         >
-          <LogOut size={18} />
+          <Menu size={19} />
+          <span className={styles.mobileBottomNavLabel}>Cuenta</span>
         </button>
-      </div>
-    </div>
+      </nav>
+    </>
   );
 };
 

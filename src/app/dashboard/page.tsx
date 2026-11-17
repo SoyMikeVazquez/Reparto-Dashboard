@@ -456,7 +456,11 @@ export default function Dashboard() {
   const [selectedProductId, setSelectedProductId] = useState("");
   const [selectedProductQty, setSelectedProductQty] = useState(1);
   const [orderTipoEntrega, setOrderTipoEntrega] = useState<'a_domicilio' | 'para_llevar' | 'para_comer_aqui'>("a_domicilio");
+  const [orderMetodoPago, setOrderMetodoPago] = useState<'efectivo' | 'tarjeta' | 'transferencia'>("efectivo");
   const [orderRepartidorId, setOrderRepartidorId] = useState("");
+  const [orderNotifyBroker, setOrderNotifyBroker] = useState(true);
+  const [orderBrokerEmail, setOrderBrokerEmail] = useState("");
+  const [orderBrokerNotes, setOrderBrokerNotes] = useState("");
   const addressSelectedFromListRef = useRef(false);
   const newBranchAddressSelectedFromListRef = useRef(false);
   const editBranchAddressSelectedFromListRef = useRef(false);
@@ -538,7 +542,40 @@ export default function Dashboard() {
   const [brokerSucursalesList, setBrokerSucursalesList] = useState<any[]>([]);
   const [editingSucursal, setEditingSucursal] = useState<any | null>(null);
   const [sucursalModalOpen, setSucursalModalOpen] = useState(false);
+  const [sucursalIsCreatingNew, setSucursalIsCreatingNew] = useState(false);
+  const [sucursalFormNombre, setSucursalFormNombre] = useState("");
+  const [sucursalFormEmpresaId, setSucursalFormEmpresaId] = useState("");
+  const [sucursalFormTelefono, setSucursalFormTelefono] = useState("");
   const [sucursalFormDireccion, setSucursalFormDireccion] = useState("");
+  
+  // Modal for secure deletion requiring password confirmation
+  const [deleteConfirmModalOpen, setDeleteConfirmModalOpen] = useState(false);
+  const [deleteTargetItem, setDeleteTargetItem] = useState<{ type: 'sucursal' | 'empresa_affiliation' | 'empresa_full'; id: string; name: string; extraId?: string } | null>(null);
+  const [deleteUserPassword, setDeleteUserPassword] = useState("");
+  const [deleteError, setDeleteError] = useState("");
+  const [deleteIsLoading, setDeleteIsLoading] = useState(false);
+
+  // Modal for broker affiliating or creating/editing a company in their network
+  const [affiliateCompanyModalOpen, setAffiliateCompanyModalOpen] = useState(false);
+  const [affiliateSelectedCompanyId, setAffiliateSelectedCompanyId] = useState("");
+  const [affiliateError, setAffiliateError] = useState("");
+  const [affiliateIsLoading, setAffiliateIsLoading] = useState(false);
+  const [brokerCompanyModalMode, setBrokerCompanyModalMode] = useState<"create" | "edit" | "affiliate">("create");
+  const [brokerEditingCompany, setBrokerEditingCompany] = useState<any | null>(null);
+  const [brokerCompName, setBrokerCompName] = useState("");
+  const [brokerCompOwner, setBrokerCompOwner] = useState("");
+  const [brokerCompEmail, setBrokerCompEmail] = useState("");
+  const [brokerCompPhone, setBrokerCompPhone] = useState("");
+  const [brokerCompAddress, setBrokerCompAddress] = useState("");
+  const [brokerCompDesc, setBrokerCompDesc] = useState("");
+  const [brokerCompLogoPreview, setBrokerCompLogoPreview] = useState("");
+  const [brokerCompLogoFile, setBrokerCompLogoFile] = useState<File | null>(null);
+  const [brokerCompSuccess, setBrokerCompSuccess] = useState("");
+  const [brokerCompUrl, setBrokerCompUrl] = useState("");
+  const [brokerCompAdminPassword, setBrokerCompAdminPassword] = useState("");
+  const [brokerCompModalidad, setBrokerCompModalidad] = useState<"mensual" | "porcentaje_entrega">("mensual");
+  const [brokerCompMontoMensual, setBrokerCompMontoMensual] = useState<string>("1500");
+  const [brokerCompPorcentajeEntrega, setBrokerCompPorcentajeEntrega] = useState<string>("10");
   const [sucursalFormLatitud, setSucursalFormLatitud] = useState<string>("");
   const [sucursalFormLongitud, setSucursalFormLongitud] = useState<string>("");
   const [sucursalFormLinkGoogleMaps, setSucursalFormLinkGoogleMaps] = useState("");
@@ -565,6 +602,22 @@ export default function Dashboard() {
   const [orderHistoryStatusFilter, setOrderHistoryStatusFilter] = useState("all");
   const [orderHistoryDriverFilter, setOrderHistoryDriverFilter] = useState("all");
   const [selectedOrderHistoryDetail, setSelectedOrderHistoryDetail] = useState<any | null>(null);
+  const [brokerAssigningOrderId, setBrokerAssigningOrderId] = useState<string | null>(null);
+  const [brokerSelectedDriverByOrder, setBrokerSelectedDriverByOrder] = useState<Record<string, string>>({});
+  const [brokerOrderViewMode, setBrokerOrderViewMode] = useState<"all" | "live">("all");
+
+  // Broker Personal / POS Accounts states ("sin tantos requisitos", Supabase Auth + users table)
+  const [brokerPosStaffList, setBrokerPosStaffList] = useState<any[]>([]);
+  const [brokerPosStaffModalOpen, setBrokerPosStaffModalOpen] = useState(false);
+  const [brokerPosStaffCompanyId, setBrokerPosStaffCompanyId] = useState("");
+  const [brokerPosStaffName, setBrokerPosStaffName] = useState("");
+  const [brokerPosStaffEmail, setBrokerPosStaffEmail] = useState("");
+  const [brokerPosStaffPassword, setBrokerPosStaffPassword] = useState("");
+  const [brokerPosStaffRole, setBrokerPosStaffRole] = useState("Punto de Venta");
+  const [brokerPosStaffLoading, setBrokerPosStaffLoading] = useState(false);
+  const [brokerPosStaffError, setBrokerPosStaffError] = useState("");
+  const [brokerPosStaffSuccess, setBrokerPosStaffSuccess] = useState("");
+  const [showBrokerPosStaffPassword, setShowBrokerPosStaffPassword] = useState(false);
 
   // Broker Sucursales states
   const [brokerSucursalSearch, setBrokerSucursalSearch] = useState("");
@@ -726,6 +779,9 @@ export default function Dashboard() {
   const [compError, setCompError] = useState("");
   const [compMessage, setCompMessage] = useState("");
   const [editingCompany, setEditingCompany] = useState<any | null>(null);
+  const [newCompModalidad, setNewCompModalidad] = useState<"mensual" | "porcentaje_entrega">("mensual");
+  const [newCompMontoMensual, setNewCompMontoMensual] = useState<string>("1500");
+  const [newCompPorcentajeEntrega, setNewCompPorcentajeEntrega] = useState<string>("10");
 
   // Payment Gateway Configuration States
   const [payMpPublicKeyTest, setPayMpPublicKeyTest] = useState("");
@@ -777,6 +833,8 @@ export default function Dashboard() {
   const [webLogoUploading, setWebLogoUploading] = useState(false);
   const [webPortadaUploading, setWebPortadaUploading] = useState(false);
   const [webGaleriaUploading, setWebGaleriaUploading] = useState(false);
+  const [brokerSelectedWebCompanyId, setBrokerSelectedWebCompanyId] = useState<string>("");
+  const [brokerClientWebSearch, setBrokerClientWebSearch] = useState<string>("");
 
   // CDMX Predefined coordinates zones for simple ordering
   const ZONES_COORDS: { [key: string]: [number, number] } = {
@@ -932,15 +990,43 @@ export default function Dashboard() {
     }
   };
 
-  // Trigger loading companies when personnel or create-company tab is active
+  // Trigger loading companies when personnel or create-company or orders tab is active
   useEffect(() => {
-    if (activeTab === "personnel" || activeTab === "create-company") {
+    if (activeTab === "personnel" || activeTab === "create-company" || activeTab === "orders") {
       const timer = setTimeout(() => {
         fetchSaCompanies();
+        fetchBrokers();
       }, 0);
       return () => clearTimeout(timer);
     }
   }, [activeTab]);
+
+  // Auto-populate affiliated Broker email for the current client company
+  useEffect(() => {
+    if (!currentCompanyId || brokersList.length === 0) return;
+    const affiliatedEmails = brokersList
+      .filter((b: any) => {
+        if (!b || !b.email) return false;
+        let companies: string[] = [];
+        if (Array.isArray(b.empresas_asociadas)) {
+          companies = b.empresas_asociadas.map((id: any) => String(id).trim());
+        } else if (typeof b.empresas_asociadas === "string" && b.empresas_asociadas.trim()) {
+          try {
+            const parsed = JSON.parse(b.empresas_asociadas);
+            if (Array.isArray(parsed)) companies = parsed.map((id: any) => String(id).trim());
+          } catch {
+            companies = b.empresas_asociadas.split(",").map((id: string) => id.trim());
+          }
+        }
+        return companies.includes(String(currentCompanyId).trim());
+      })
+      .map((b: any) => String(b.email).trim())
+      .filter(Boolean);
+
+    if (affiliatedEmails.length > 0 && !orderBrokerEmail) {
+      setOrderBrokerEmail(affiliatedEmails.join(", "));
+    }
+  }, [currentCompanyId, brokersList, orderBrokerEmail]);
 
   // Trigger loading superAdmins when super-admins tab is active
   useEffect(() => {
@@ -956,6 +1042,40 @@ export default function Dashboard() {
       fetchSaEarningsData();
     }
   }, [activeTab, isSuperAdmin, isBroker]);
+
+  // Real-time subscription & live polling for Broker orders ("Historial de pedidos" en vivo)
+  useEffect(() => {
+    if (!isBroker) return;
+
+    const channel = supabase
+      .channel("broker-live-orders-sync")
+      .on(
+        "postgres_changes",
+        { event: "*", schema: "public", table: "ordenes" },
+        () => {
+          fetchSaEarningsData();
+        }
+      )
+      .on(
+        "postgres_changes",
+        { event: "*", schema: "public", table: "deliveries" },
+        () => {
+          fetchSaEarningsData();
+        }
+      )
+      .subscribe();
+
+    const intervalId = setInterval(() => {
+      if (activeTab === "broker-order-history" || activeTab === "broker-tariffs") {
+        fetchSaEarningsData();
+      }
+    }, 12000);
+
+    return () => {
+      clearInterval(intervalId);
+      supabase.removeChannel(channel);
+    };
+  }, [isBroker, activeTab]);
 
   // Sync currentCompanyId to staff registration company select
   useEffect(() => {
@@ -1100,8 +1220,11 @@ export default function Dashboard() {
   useEffect(() => {
     const isRepartidor = !isAdmin || userRole === "Repartidor";
     const restrictedTabs = ["orders", "drivers", "personnel", "products", "branches", "payment-config", "create-company", "super-admins"];
-    if (isBroker && (activeTab === "overview" || !["broker-my-earnings", "broker-drivers", "broker-order-history", "broker-companies"].includes(activeTab))) {
+    if (isBroker && (activeTab === "overview" || !["broker-my-earnings", "broker-drivers", "broker-order-history", "broker-companies", "broker-client-customization"].includes(activeTab))) {
       setActiveTab("broker-my-earnings");
+    }
+    if (!isSuperAdmin && !isBroker && !isRepartidor && activeTab === "overview") {
+      setActiveTab("orders");
     }
     if (isRepartidor && restrictedTabs.includes(activeTab)) {
       setActiveTab("overview");
@@ -1355,6 +1478,30 @@ export default function Dashboard() {
     }
   }, [activeTab, webConfigLoaded, currentCompanyId]);
 
+  // Auto-select first affiliated client for Broker when opening Personalización de clientes
+  useEffect(() => {
+    if (activeTab === "broker-client-customization" && (isBroker || isSuperAdmin)) {
+      const loggedBroker = brokersList.find(b => 
+        (currentUserEmail && b.email?.toLowerCase() === currentUserEmail.toLowerCase()) ||
+        (currentUserName && b.name?.toLowerCase() === currentUserName.toLowerCase())
+      ) || brokersList[0];
+
+      const rawAssigned = getBrokerAssignedCompanyIds(loggedBroker);
+      const assignedCompanyIds = rawAssigned.map(id => id.toLowerCase());
+      const myCompanies = isBroker && !isSuperAdmin
+        ? (assignedCompanyIds.length === 0 
+            ? superAdminCompanies 
+            : superAdminCompanies.filter(c => assignedCompanyIds.includes(String(c.idEmpresa || "").trim().toLowerCase())))
+        : superAdminCompanies;
+
+      if (!brokerSelectedWebCompanyId && myCompanies.length > 0) {
+        const firstCompId = myCompanies[0].idEmpresa;
+        setBrokerSelectedWebCompanyId(firstCompId);
+        loadWebCustomization(firstCompId);
+      }
+    }
+  }, [activeTab, isBroker, isSuperAdmin, brokersList, superAdminCompanies, brokerSelectedWebCompanyId, currentUserEmail, currentUserName]);
+
   // Reset web customization loaded state when company changes
   useEffect(() => {
     setWebConfigLoaded(false);
@@ -1368,34 +1515,122 @@ export default function Dashboard() {
   };
 
   
-  const fetchSaEarningsData = async () => {
+  async function fetchSaEarningsData() {
     setSaLoadingEarnings(true);
     try {
-      // 1. Fetch real deliveries from 'deliveries' table
-      const { data: dbDeliveries, error: delivErr } = await supabase
-        .from("deliveries")
-        .select("*")
-        .order("created_at", { ascending: false });
+      // 1. Fetch real deliveries from 'deliveries' AND live delivery orders from 'ordenes'
+      const [delivRes, ordRes] = await Promise.all([
+        supabase.from("deliveries").select("*"),
+        supabase.from("ordenes").select("*").order("created_at", { ascending: false })
+      ]);
 
-      if (!delivErr && dbDeliveries && dbDeliveries.length > 0) {
-        setSaDeliveriesList(dbDeliveries);
-      } else {
-        if (delivErr) console.warn("Deliveries fetch note:", delivErr.message);
-        const { data: dbOrders } = await supabase
-          .from("pedidos")
-          .select("*")
-          .order("created_at", { ascending: false });
-        if (dbOrders) {
-          setSaDeliveriesList(dbOrders.map((o: any) => ({
-            id: o.id || o.IDPedido,
-            id_repartidor: o.repartidorId || o.id_repartidor,
-            monto_envio: Number(o.shippingCost || o.total || 0),
-            status: o.status || "entregado",
-            created_at: o.created_at,
-            idEmpresa: o.idEmpresa
-          })));
+      const rawDeliveries: any[] = !delivRes.error && Array.isArray(delivRes.data) ? delivRes.data : [];
+      const rawOrders: any[] = !ordRes.error && Array.isArray(ordRes.data) ? ordRes.data : [];
+
+      const orderMap = new Map<string, any>();
+      rawOrders.forEach((o: any) => {
+        if (o && o.id) orderMap.set(String(o.id), o);
+      });
+
+      const matchedOrderIds = new Set<string>();
+      const unifiedDeliveries: any[] = [];
+
+      for (const del of rawDeliveries) {
+        const linkedOrd = del.order_id
+          ? orderMap.get(String(del.order_id))
+          : orderMap.get(String(del.id));
+        if (linkedOrd) {
+          matchedOrderIds.add(String(linkedOrd.id));
         }
+
+        const itemsFromOrd =
+          linkedOrd && Array.isArray(linkedOrd.productos)
+            ? linkedOrd.productos.map((p: any) => `${p.quantity}x ${p.name}`).join(", ")
+            : "";
+
+        const resolvedDriverId =
+          del.id_repartidor ||
+          del.repartidor_id ||
+          del.driver_id ||
+          linkedOrd?.repartidor_id ||
+          null;
+
+        const resolvedStatus =
+          linkedOrd?.estado === "entregada" || del.status === "delivered" || del.status === "entregado"
+            ? "entregado"
+            : linkedOrd?.estado === "cancelada" || del.status === "canceled" || del.status === "cancelled"
+            ? "cancelado"
+            : resolvedDriverId && (del.status === "pending" || del.status === "creada" || !del.status)
+            ? "assigned"
+            : del.status || linkedOrd?.estado || "pending";
+
+        unifiedDeliveries.push({
+          ...del,
+          id: del.id,
+          delivery_id: del.id,
+          order_id: del.order_id || linkedOrd?.id || null,
+          source_table: linkedOrd ? "both" : "deliveries",
+          customer: del.customer || linkedOrd?.cliente_nombre || "Cliente Final",
+          address: del.address || linkedOrd?.direccion || "Dirección de entrega",
+          phone: del.phone || linkedOrd?.telefono || "",
+          items: del.items || itemsFromOrd || "",
+          id_repartidor: resolvedDriverId,
+          repartidor_id: resolvedDriverId,
+          driver_id: resolvedDriverId,
+          monto_envio: Number(del.monto_envio || linkedOrd?.costo_envio || 45),
+          total: Number(linkedOrd?.total || del.total || 0),
+          status: resolvedStatus,
+          created_at: del.created_at || linkedOrd?.created_at || del.created_time,
+          created_time: del.created_time || del.created_at || linkedOrd?.created_at,
+          idEmpresa: del.idEmpresa || linkedOrd?.id_empresa,
+          id_sucursal: del.id_sucursal || linkedOrd?.id_sucursal || null,
+          tipo_entrega: linkedOrd?.tipo_entrega || del.tipo_entrega || "a_domicilio"
+        });
       }
+
+      // Include any delivery/takeaway orders from 'ordenes' established by the client not yet in 'deliveries'
+      for (const ord of rawOrders) {
+        if (!ord || matchedOrderIds.has(String(ord.id))) continue;
+        const tipo = String(ord.tipo_entrega || "a_domicilio").toLowerCase();
+        if (tipo === "para_comer_aqui") continue;
+
+        const itemsText = Array.isArray(ord.productos)
+          ? ord.productos.map((p: any) => `${p.quantity}x ${p.name}`).join(", ")
+          : "";
+        const resolvedDriverId = ord.repartidor_id || null;
+
+        unifiedDeliveries.push({
+          id: ord.id,
+          delivery_id: null,
+          order_id: ord.id,
+          source_table: "ordenes",
+          customer: ord.cliente_nombre || "Cliente Final",
+          address: ord.direccion || "Pedido a Entrega",
+          phone: ord.telefono || "",
+          items: itemsText,
+          id_repartidor: resolvedDriverId,
+          repartidor_id: resolvedDriverId,
+          driver_id: resolvedDriverId,
+          monto_envio: Number(ord.costo_envio || ord.monto_envio || 45),
+          total: Number(ord.total || 0),
+          status: ord.estado || (resolvedDriverId ? "assigned" : "pending"),
+          created_at: ord.created_at,
+          created_time: ord.created_at,
+          idEmpresa: ord.id_empresa,
+          id_sucursal: ord.id_sucursal || null,
+          tipo_entrega: ord.tipo_entrega || "a_domicilio",
+          lat: ord.lat ? Number(ord.lat) : null,
+          lng: ord.lng ? Number(ord.lng) : null
+        });
+      }
+
+      unifiedDeliveries.sort((a, b) => {
+        const tA = new Date(a.created_at || a.created_time || 0).getTime();
+        const tB = new Date(b.created_at || b.created_time || 0).getTime();
+        return (isNaN(tB) ? 0 : tB) - (isNaN(tA) ? 0 : tA);
+      });
+
+      setSaDeliveriesList(unifiedDeliveries);
 
       // 2. Fetch all drivers from 'repartidores' table
       const { data: dbDrivers, error: driversErr } = await supabase
@@ -1414,10 +1649,11 @@ export default function Dashboard() {
         setSaDriversList([]);
       }
 
-      // 3. Fetch brokers, companies and sucursales
+      // 3. Fetch brokers, companies, sucursales and POS staff accounts
       await fetchBrokers();
       await fetchSaCompanies();
       await fetchBrokerSucursales();
+      await fetchBrokerPosStaff();
     } catch (err) {
       console.warn("Error in fetchSaEarningsData:", err);
     } finally {
@@ -1425,7 +1661,296 @@ export default function Dashboard() {
     }
   };
 
-  const fetchBrokerSucursales = async () => {
+  const fetchBrokerPosStaff = async () => {
+    try {
+      const { data, error } = await supabase
+        .from("users")
+        .select("*");
+      if (!error && Array.isArray(data)) {
+        setBrokerPosStaffList(data);
+      }
+    } catch (err) {
+      console.warn("Error fetching broker POS staff:", err);
+    }
+  };
+
+  const handleOpenBrokerPosStaffModal = (defaultCompanyId?: string) => {
+    setBrokerPosStaffError("");
+    setBrokerPosStaffSuccess("");
+    setBrokerPosStaffName("");
+    setBrokerPosStaffEmail("");
+    setBrokerPosStaffPassword("");
+    setBrokerPosStaffRole("Punto de Venta");
+    if (defaultCompanyId) {
+      setBrokerPosStaffCompanyId(defaultCompanyId);
+    }
+    setBrokerPosStaffModalOpen(true);
+  };
+
+  const handleBrokerCreatePosStaff = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const cleanEmail = brokerPosStaffEmail.trim().toLowerCase();
+    const cleanPassword = brokerPosStaffPassword.trim();
+    const companyId = brokerPosStaffCompanyId.trim();
+
+    if (!companyId || !cleanEmail || !cleanPassword) {
+      setBrokerPosStaffError("Selecciona el negocio e ingresa correo y contraseña.");
+      return;
+    }
+
+    if (cleanPassword.length < 6) {
+      setBrokerPosStaffError("La contraseña debe tener al menos 6 caracteres para Supabase Auth.");
+      return;
+    }
+
+    const compObj = superAdminCompanies.find(
+      c => String(c.idEmpresa).toLowerCase() === companyId.toLowerCase()
+    );
+    const companyName = compObj
+      ? (compObj.NombreEmpresa || compObj.Nombre_Empresa || "Negocio")
+      : "Negocio";
+
+    const cleanName =
+      brokerPosStaffName.trim() ||
+      `POS ${cleanEmail.split("@")[0]} (${companyName})`;
+
+    const companyBranchIds = brokerSucursalesList
+      .filter(s => String(s.IDEmpresa || "").toLowerCase() === companyId.toLowerCase())
+      .map(s => String(s.IDSucursal));
+
+    setBrokerPosStaffLoading(true);
+    setBrokerPosStaffError("");
+    setBrokerPosStaffSuccess("");
+
+    try {
+      const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL || "";
+      const supabaseAnonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || "";
+
+      let finalUserId: string = crypto.randomUUID();
+
+      // 1. Register authentic account in Supabase Auth via raw HTTP request (preserving Broker session)
+      const response = await fetch(`${supabaseUrl}/auth/v1/signup`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          apikey: supabaseAnonKey
+        },
+        body: JSON.stringify({
+          email: cleanEmail,
+          password: cleanPassword,
+          data: {
+            name: cleanName,
+            role: brokerPosStaffRole,
+            IDEmpresa: companyId
+          }
+        })
+      });
+
+      const resData = await response.json().catch(() => ({}));
+
+      if (!response.ok || resData.error) {
+        const errMsg =
+          resData.msg ||
+          resData.message ||
+          resData.error?.message ||
+          resData.error_description ||
+          resData.error ||
+          "";
+        if (String(errMsg).toLowerCase().includes("already registered")) {
+          // Look up existing user in public.users if already registered in Auth
+          const { data: existingUsr } = await supabase
+            .from("users")
+            .select("IDUser")
+            .eq("mail", cleanEmail)
+            .maybeSingle();
+          if (existingUsr?.IDUser) {
+            finalUserId = existingUsr.IDUser;
+          }
+        } else if (errMsg) {
+          console.warn("Supabase Auth signup note:", errMsg);
+        }
+      } else {
+        finalUserId = resData.id || resData.user?.id || finalUserId;
+      }
+
+      // 2. Upsert into public.users table with minimal requirements, ready for POS
+      const newUserProfile: any = {
+        IDUser: finalUserId,
+        name: cleanName,
+        mail: cleanEmail,
+        isAdmin: true,
+        superAdmin: false,
+        Rol: brokerPosStaffRole,
+        phone: null,
+        IDEmpresa: companyId,
+        foto: null,
+        Sucursales: companyBranchIds
+      };
+
+      const { error: dbErr } = await supabase
+        .from("users")
+        .upsert(newUserProfile, { onConflict: "IDUser" });
+
+      if (dbErr) {
+        throw new Error(dbErr.message);
+      }
+
+      // 3. Also store in localStorage fallback so login works immediately even if email confirmation is pending
+      try {
+        const localUsers = JSON.parse(localStorage.getItem("reparto_local_users") || "[]");
+        const filtered = localUsers.filter(
+          (u: any) => String(u.mail || "").toLowerCase() !== cleanEmail
+        );
+        filtered.push({
+          ...newUserProfile,
+          password: cleanPassword
+        });
+        localStorage.setItem("reparto_local_users", JSON.stringify(filtered));
+      } catch {}
+
+      await fetchBrokerPosStaff();
+      setBrokerPosStaffSuccess(
+        `Cuenta creada en Supabase para ${cleanEmail}. Ya puede iniciar sesión y gestionar el Punto de Venta de ${companyName}.`
+      );
+      setBrokerPosStaffName("");
+      setBrokerPosStaffEmail("");
+      setBrokerPosStaffPassword("");
+    } catch (err: any) {
+      setBrokerPosStaffError("Error al crear la cuenta: " + (err.message || err));
+    } finally {
+      setBrokerPosStaffLoading(false);
+    }
+  };
+
+  // Broker assigns an active driver to a live delivery order (before any driver has selected the order)
+  const handleBrokerAssignDriverToOrder = async (del: any, chosenDriverId?: string) => {
+    const orderKey = String(del.id);
+    const driverId = (chosenDriverId ?? brokerSelectedDriverByOrder[orderKey] ?? "").trim();
+    if (!driverId) {
+      alert("Selecciona un conductor activo para asignar este pedido.");
+      return;
+    }
+
+    const existingDriver = del.id_repartidor || del.repartidor_id || del.driver_id;
+    if (existingDriver) {
+      alert("Este pedido ya cuenta con un conductor asignado.");
+      return;
+    }
+
+    setBrokerAssigningOrderId(orderKey);
+    try {
+      const targetOrderId = del.order_id || (String(del.id).startsWith("ord-") ? del.id : null);
+      const targetDeliveryId = del.delivery_id || (String(del.id).startsWith("del-") ? del.id : null);
+
+      // Verify in DB that no driver has already selected the order in the meantime
+      if (targetOrderId) {
+        const { data: freshOrd } = await supabase
+          .from("ordenes")
+          .select("repartidor_id, estado")
+          .eq("id", targetOrderId)
+          .maybeSingle();
+
+        if (freshOrd?.repartidor_id) {
+          alert("Otro conductor ya seleccionó este pedido hace unos instantes. Actualizando lista...");
+          await fetchSaEarningsData();
+          return;
+        }
+      }
+
+      if (targetDeliveryId) {
+        const { data: freshDel } = await supabase
+          .from("deliveries")
+          .select("driver_id, status")
+          .eq("id", targetDeliveryId)
+          .maybeSingle();
+
+        if (freshDel?.driver_id) {
+          alert("Otro conductor ya seleccionó este pedido hace unos instantes. Actualizando lista...");
+          await fetchSaEarningsData();
+          return;
+        }
+      }
+
+      // 1. Update 'ordenes' if linked
+      if (targetOrderId) {
+        await supabase
+          .from("ordenes")
+          .update({
+            repartidor_id: driverId,
+            estado: "en_camino"
+          })
+          .eq("id", targetOrderId);
+      }
+
+      // 2. Update or insert in 'deliveries'
+      if (targetDeliveryId) {
+        const { error: updErr } = await supabase
+          .from("deliveries")
+          .update({
+            driver_id: driverId,
+            status: "assigned"
+          })
+          .eq("id", targetDeliveryId);
+
+        if (updErr) {
+          console.warn("Note updating deliveries:", updErr.message);
+        }
+      } else {
+        const newDelPayload: any = {
+          id: `del-${Date.now()}`,
+          customer: del.customer || "Cliente Final",
+          address: del.address || "Pedido a Entrega",
+          status: "assigned",
+          lat: del.lat || 25.6866,
+          lng: del.lng || -100.3161,
+          driver_id: driverId,
+          items: del.items || "",
+          created_time: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
+          delivered_time: null,
+          idEmpresa: del.idEmpresa,
+          order_id: targetOrderId || del.id
+        };
+        await supabase.from("deliveries").insert(newDelPayload);
+      }
+
+      // 3. Update local state immediately
+      setSaDeliveriesList(prev =>
+        prev.map(item =>
+          String(item.id) === orderKey
+            ? {
+                ...item,
+                id_repartidor: driverId,
+                repartidor_id: driverId,
+                driver_id: driverId,
+                status: "assigned"
+              }
+            : item
+        )
+      );
+
+      if (selectedOrderHistoryDetail && String(selectedOrderHistoryDetail.id) === orderKey) {
+        setSelectedOrderHistoryDetail((prev: any) =>
+          prev
+            ? {
+                ...prev,
+                id_repartidor: driverId,
+                repartidor_id: driverId,
+                driver_id: driverId,
+                status: "assigned"
+              }
+            : null
+        );
+      }
+
+      await fetchSaEarningsData();
+    } catch (err: any) {
+      alert("Error al asignar conductor al pedido: " + (err.message || err));
+    } finally {
+      setBrokerAssigningOrderId(null);
+    }
+  };
+
+  async function fetchBrokerSucursales() {
     try {
       const { data, error } = await supabase
         .from("Sucursales")
@@ -1439,7 +1964,24 @@ export default function Dashboard() {
     }
   };
 
-  const fetchBrokers = async () => {
+  // Safe extraction of assigned company IDs from broker object
+  function getBrokerAssignedCompanyIds(broker: any): string[] {
+    if (!broker || !broker.empresas_asociadas) return [];
+    if (Array.isArray(broker.empresas_asociadas)) {
+      return broker.empresas_asociadas.map((id: any) => String(id).trim());
+    }
+    if (typeof broker.empresas_asociadas === "string" && broker.empresas_asociadas.trim()) {
+      try {
+        const parsed = JSON.parse(broker.empresas_asociadas);
+        if (Array.isArray(parsed)) return parsed.map((id: any) => String(id).trim());
+      } catch {
+        return broker.empresas_asociadas.split(",").map((id: string) => id.trim());
+      }
+    }
+    return [];
+  }
+
+  async function fetchBrokers() {
     try {
       const { data, error } = await supabase.from("brokers").select("*");
       if (!error && data) {
@@ -1614,7 +2156,12 @@ export default function Dashboard() {
   const handleCreateOrderForm = async (e: React.FormEvent) => {
     e.preventDefault();
     const isDelivery = orderTipoEntrega === "a_domicilio";
-    const requiredAddress = isDelivery ? orderAddress : (orderAddress || "Consumo en Local");
+    const isParaLlevar = orderTipoEntrega === "para_llevar";
+    const requiredAddress = isDelivery
+      ? orderAddress
+      : isParaLlevar
+      ? (orderAddress || "Pedido Para Llevar")
+      : (orderAddress || "Consumo en Local");
     
     if (!orderCustomerName || !orderBranchId || orderSelectedProducts.length === 0 || (isDelivery && !orderAddress)) {
       alert("Por favor llena los campos requeridos y agrega al menos un producto.");
@@ -1630,9 +2177,14 @@ export default function Dashboard() {
         idSucursal: orderBranchId,
         products: orderSelectedProducts,
         tipoEntrega: orderTipoEntrega,
+        metodoPago: orderMetodoPago,
         repartidorId: isDelivery && orderRepartidorId ? orderRepartidorId : null,
         lat: isDelivery && orderLat ? orderLat : undefined,
-        lng: isDelivery && orderLng ? orderLng : undefined
+        lng: isDelivery && orderLng ? orderLng : undefined,
+        shippingCost: orderShippingCost,
+        notifyBroker: orderNotifyBroker,
+        brokerEmail: orderBrokerEmail,
+        brokerNotes: orderBrokerNotes,
       } as any);
 
       alert("¡Orden creada con éxito!");
@@ -1644,6 +2196,8 @@ export default function Dashboard() {
       setOrderSelectedProducts([]);
       setOrderTipoEntrega("a_domicilio");
       setOrderRepartidorId("");
+      setOrderBrokerNotes("");
+      setOrderNotifyBroker(true);
       setOrderLat(null);
       setOrderLng(null);
       setOrderShippingCost(0);
@@ -2672,6 +3226,9 @@ export default function Dashboard() {
     setNewCompPhones([""]);
     setNewCompDesc("");
     setNewCompAddress("");
+    setNewCompModalidad("mensual");
+    setNewCompMontoMensual("1500");
+    setNewCompPorcentajeEntrega("10");
     setCompIsLoading(false);
   };
 
@@ -2687,8 +3244,12 @@ export default function Dashboard() {
     setNewCompLogoPreview(comp.logoEmpresa || comp.foto_empresa || "");
     setNewCompLogoFile(null);
     setNewCompPhones(comp.TelefonosEmpresa && comp.TelefonosEmpresa.length > 0 ? comp.TelefonosEmpresa : [""]);
-    setNewCompDesc(comp.DescripcionEmpresa || "");
+    setNewCompDesc(stripAtencionPrefix(comp.DescripcionEmpresa || ""));
     setNewCompAddress(comp.DireccionEmpresa || "");
+    const saModInfo = getCompanyModalityInfo(comp);
+    setNewCompModalidad(saModInfo.modalidad);
+    setNewCompMontoMensual(String(saModInfo.monto_mensual));
+    setNewCompPorcentajeEntrega(String(saModInfo.porcentaje_entrega));
 
     // Fetch existing users from 'users' table for this company (up to 3)
     try {
@@ -3595,8 +4156,30 @@ export default function Dashboard() {
   };
 
   // --- SUCURSALES & TARIFAS (Broker Management on 'Sucursales' table) ---
-  const handleOpenEditSucursal = (sucursal: any) => {
+  const handleOpenCreateSucursalForCompany = (empresaId: string, empresaNombre?: string) => {
+    const newId = crypto.randomUUID();
+    const blankSucursal = {
+      IDSucursal: newId,
+      IDEmpresa: empresaId,
+      NombreSucursal: `Sucursal ${empresaNombre || ''}`.trim(),
+      TelefonosSucursal: [],
+      DireccionSucursal: "",
+      Latitud: null,
+      Longitud: null,
+      LinkGoogleMaps: "",
+      FotosSucursales: [],
+      Tarifas: [{ min_km: 0, max_km: 5, precio: 40 }]
+    };
+    handleOpenEditSucursal(blankSucursal, true);
+  };
+
+  const handleOpenEditSucursal = (sucursal: any, isNew: boolean = false) => {
+    setSucursalIsCreatingNew(isNew);
     setEditingSucursal(sucursal);
+    setSucursalFormNombre(sucursal.NombreSucursal || "");
+    setSucursalFormEmpresaId(sucursal.IDEmpresa || "");
+    const existingPhones = Array.isArray(sucursal.TelefonosSucursal) ? sucursal.TelefonosSucursal : [];
+    setSucursalFormTelefono(existingPhones[0] ? String(existingPhones[0]) : "");
     setSucursalFormDireccion(sucursal.DireccionSucursal || "");
     setSucursalFormLatitud(sucursal.Latitud !== null && sucursal.Latitud !== undefined ? String(sucursal.Latitud) : "");
     setSucursalFormLongitud(sucursal.Longitud !== null && sucursal.Longitud !== undefined ? String(sucursal.Longitud) : "");
@@ -3644,6 +4227,649 @@ export default function Dashboard() {
     setSucursalError("");
     setSucursalSuccess("");
     setSucursalModalOpen(true);
+  };
+
+  // --- SECURE "ATENCIÓN" STATUS FOR DELETION REQUEST WITH PASSWORD CONFIRMATION ---
+  const isSucursalMarkedAtencion = (s: any): boolean => {
+    if (!s) return false;
+    if (s.DisponibleSucursal === false || s.Disponibilidad === false) return true;
+    let rawTarifas = s.Tarifas;
+    if (typeof rawTarifas === "string") {
+      try { rawTarifas = JSON.parse(rawTarifas); } catch { rawTarifas = []; }
+    }
+    if (Array.isArray(rawTarifas) && rawTarifas.some((t: any) => t && (t.estado_atencion === true || t.status === "Atención"))) {
+      return true;
+    }
+    if (String(s.DireccionSucursal || "").startsWith("[ATENCIÓN:")) return true;
+    return false;
+  };
+
+  const isCompanyMarkedAtencion = (c: any): boolean => {
+    if (!c) return false;
+    const desc = String(c.DescripcionEmpresa || "");
+    return desc.includes("[ATENCIÓN") || desc.includes("[ATENCION");
+  };
+
+  const stripAtencionPrefix = (str: string | null | undefined): string => {
+    if (!str) return "";
+    return String(str)
+      .replace(/\[ATENCI[ÓO]N[^\]]*\]\s*/gi, "")
+      .replace(/\[MODALIDAD:[^\]]*\]\s*/gi, "")
+      .trim();
+  };
+
+  const getCompanyModalityInfo = (c: any): {
+    modalidad: "mensual" | "porcentaje_entrega";
+    monto_mensual: number;
+    porcentaje_entrega: number;
+    label: string;
+  } => {
+    if (!c) {
+      return { modalidad: "mensual", monto_mensual: 1500, porcentaje_entrega: 10, label: "Mensualidad ($1,500/mes)" };
+    }
+    // 1. Check direct columns if present on Empresa
+    if (c.modalidad_cobro || c.modalidad_empresa || c.modalidad_pago) {
+      const modRaw = String(c.modalidad_cobro || c.modalidad_empresa || c.modalidad_pago).toLowerCase();
+      const isPorcentaje = modRaw.includes("porcentaje") || modRaw.includes("entrega") || modRaw.includes("comision");
+      const mMensual = Number(c.monto_mensual ?? c.cuota_mensual ?? 1500);
+      const pEntrega = Number(c.porcentaje_entrega ?? c.comision_porcentaje ?? 10);
+      return {
+        modalidad: isPorcentaje ? "porcentaje_entrega" : "mensual",
+        monto_mensual: mMensual,
+        porcentaje_entrega: pEntrega,
+        label: isPorcentaje ? `Porcentaje por entrega (${pEntrega}%)` : `Pago Mensual (${mMensual.toLocaleString("es-MX")}/mes)`
+      };
+    }
+    // 2. Check tag in DescripcionEmpresa: [MODALIDAD:MENSUAL|1500] or [MODALIDAD:PORCENTAJE|12]
+    const desc = String(c.DescripcionEmpresa || "");
+    const match = desc.match(/\[MODALIDAD:(MENSUAL|PORCENTAJE)(?:\|([0-9.]+))?\]/i);
+    if (match) {
+      const type = match[1].toUpperCase();
+      const val = match[2] !== undefined ? Number(match[2]) : (type === "PORCENTAJE" ? 10 : 1500);
+      if (type === "PORCENTAJE") {
+        return {
+          modalidad: "porcentaje_entrega",
+          monto_mensual: 1500,
+          porcentaje_entrega: val,
+          label: `Porcentaje por entrega (${val}%)`
+        };
+      } else {
+        return {
+          modalidad: "mensual",
+          monto_mensual: val,
+          porcentaje_entrega: 10,
+          label: `Pago Mensual (${val.toLocaleString("es-MX")}/mes)`
+        };
+      }
+    }
+    return {
+      modalidad: "mensual",
+      monto_mensual: 1500,
+      porcentaje_entrega: 10,
+      label: "Pago Mensual"
+    };
+  };
+
+  const buildCompanyDescriptionWithTags = (
+    cleanDesc: string,
+    modalidad: "mensual" | "porcentaje_entrega",
+    montoMensual: string | number,
+    porcentajeEntrega: string | number,
+    includeAtencion: boolean
+  ): string => {
+    const modTag = modalidad === "porcentaje_entrega"
+      ? `[MODALIDAD:PORCENTAJE|${Number(porcentajeEntrega) || 0}]`
+      : `[MODALIDAD:MENSUAL|${Number(montoMensual) || 0}]`;
+    const atenTag = includeAtencion ? "[ATENCIÓN: SOLICITUD DE BAJA]" : "";
+    return [atenTag, modTag, cleanDesc.trim()].filter(Boolean).join(" ").trim();
+  };
+
+  const handleRequestDeleteSucursal = (sucursalId: string, sucursalName: string) => {
+    setDeleteTargetItem({
+      type: 'sucursal',
+      id: sucursalId,
+      name: sucursalName || 'esta sucursal'
+    });
+    setDeleteUserPassword("");
+    setDeleteError("");
+    setDeleteConfirmModalOpen(true);
+  };
+
+  const handleRequestDisaffiliateCompany = (companyId: string, companyName: string, brokerId: string) => {
+    setDeleteTargetItem({
+      type: 'empresa_affiliation',
+      id: companyId,
+      name: companyName || companyId,
+      extraId: brokerId
+    });
+    setDeleteUserPassword("");
+    setDeleteError("");
+    setDeleteConfirmModalOpen(true);
+  };
+
+  const handleRequestDeleteCompanyFull = (companyId: string, companyName: string, brokerId: string) => {
+    setDeleteTargetItem({
+      type: 'empresa_full',
+      id: companyId,
+      name: companyName || companyId,
+      extraId: brokerId
+    });
+    setDeleteUserPassword("");
+    setDeleteError("");
+    setDeleteConfirmModalOpen(true);
+  };
+
+  const handleRestoreFromAtencion = async (type: 'sucursal' | 'empresa', item: any) => {
+    try {
+      if (type === 'sucursal') {
+        let rawTarifas = item.Tarifas;
+        if (typeof rawTarifas === "string") {
+          try { rawTarifas = JSON.parse(rawTarifas); } catch { rawTarifas = []; }
+        }
+        const cleanedTarifas = Array.isArray(rawTarifas)
+          ? rawTarifas.filter((t: any) => !t?.estado_atencion && t?.status !== "Atención")
+          : [];
+
+        const { error } = await supabase
+          .from("Sucursales")
+          .update({
+            DisponibleSucursal: true,
+            Disponibilidad: true,
+            Tarifas: cleanedTarifas
+          })
+          .eq("IDSucursal", item.IDSucursal);
+
+        if (error) throw error;
+        await fetchBrokerSucursales();
+      } else {
+        const modInfo = getCompanyModalityInfo(item);
+        const cleanDesc = stripAtencionPrefix(item.DescripcionEmpresa);
+        const restoredDesc = buildCompanyDescriptionWithTags(
+          cleanDesc,
+          modInfo.modalidad,
+          modInfo.monto_mensual,
+          modInfo.porcentaje_entrega,
+          false
+        );
+        const { error } = await supabase
+          .from("Empresa")
+          .update({
+            DescripcionEmpresa: restoredDesc || null
+          })
+          .eq("idEmpresa", item.idEmpresa);
+
+        if (error) throw error;
+        await fetchSaCompanies();
+      }
+    } catch (err: any) {
+      console.error("Error restoring from Atención:", err);
+      alert("Error al restaurar estado: " + (err.message || "Inténtalo de nuevo."));
+    }
+  };
+
+  const handleConfirmSecureDelete = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!deleteTargetItem) return;
+    if (!deleteUserPassword.trim()) {
+      setDeleteError("Por favor, ingresa tu contraseña para autorizar el cambio a estado Atención.");
+      return;
+    }
+
+    setDeleteIsLoading(true);
+    setDeleteError("");
+
+    try {
+      // 1. Verify password using Supabase auth signInWithPassword or local user fallback
+      const userMail = currentUserEmail || "";
+      let isPasswordValid = false;
+
+      if (userMail) {
+        const { error: authErr } = await supabase.auth.signInWithPassword({
+          email: userMail.trim().toLowerCase(),
+          password: deleteUserPassword
+        });
+
+        if (!authErr) {
+          isPasswordValid = true;
+        } else {
+          // Check local fallback users
+          try {
+            const localUsers = JSON.parse(localStorage.getItem("reparto_local_users") || "[]");
+            const matched = localUsers.find(
+              (u: any) => (u.mail?.toLowerCase() === userMail.toLowerCase() || u.email?.toLowerCase() === userMail.toLowerCase()) && u.password === deleteUserPassword
+            );
+            if (matched) isPasswordValid = true;
+          } catch {
+            // ignore
+          }
+        }
+      }
+
+      if (!isPasswordValid) {
+        setDeleteError("Contraseña incorrecta. Por motivos de seguridad, no se puede autorizar esta acción.");
+        setDeleteIsLoading(false);
+        return;
+      }
+
+      // 2. Mark item with "Atención" status (only SuperAdmin can permanently delete)
+      if (deleteTargetItem.type === 'sucursal') {
+        const targetSuc = brokerSucursalesList.find(s => String(s.IDSucursal) === String(deleteTargetItem.id));
+        let rawTarifas = targetSuc?.Tarifas;
+        if (typeof rawTarifas === "string") {
+          try { rawTarifas = JSON.parse(rawTarifas); } catch { rawTarifas = []; }
+        }
+        if (!Array.isArray(rawTarifas)) rawTarifas = [];
+
+        const filteredTarifas = rawTarifas.filter((t: any) => !t?.estado_atencion && t?.status !== "Atención");
+        const updatedTarifas = [
+          ...filteredTarifas,
+          {
+            estado_atencion: true,
+            status: "Atención",
+            motivo: "Solicitada baja por Broker (Pendiente de eliminación por SuperAdmin)",
+            fecha_solicitud: new Date().toISOString()
+          }
+        ];
+
+        const { error: updErr } = await supabase
+          .from("Sucursales")
+          .update({
+            DisponibleSucursal: false,
+            Disponibilidad: false,
+            Tarifas: updatedTarifas
+          })
+          .eq("IDSucursal", deleteTargetItem.id);
+
+        if (updErr) throw updErr;
+
+        await fetchBrokerSucursales();
+      } else if (deleteTargetItem.type === 'empresa_affiliation' || deleteTargetItem.type === 'empresa_full') {
+        const companyIdToMark = deleteTargetItem.id;
+        const targetComp = superAdminCompanies.find(c => String(c.idEmpresa) === String(companyIdToMark));
+        const modInfo = getCompanyModalityInfo(targetComp);
+        const cleanCurrentDesc = stripAtencionPrefix(targetComp?.DescripcionEmpresa || "");
+        const newDesc = buildCompanyDescriptionWithTags(
+          cleanCurrentDesc,
+          modInfo.modalidad,
+          modInfo.monto_mensual,
+          modInfo.porcentaje_entrega,
+          true
+        );
+
+        const { error: compUpdErr } = await supabase
+          .from("Empresa")
+          .update({
+            DescripcionEmpresa: newDesc
+          })
+          .eq("idEmpresa", companyIdToMark);
+
+        if (compUpdErr) throw compUpdErr;
+
+        await fetchSaCompanies();
+        await fetchBrokers();
+      }
+
+      setDeleteConfirmModalOpen(false);
+      setDeleteTargetItem(null);
+      setDeleteUserPassword("");
+    } catch (err: any) {
+      console.error("Error setting Atención status:", err);
+      setDeleteError(err.message || "Error al marcar con estado Atención.");
+    } finally {
+      setDeleteIsLoading(false);
+    }
+  };
+
+  // --- BROKER COMPANY MANAGEMENT (CREATE FROM SCRATCH / EDIT / AFFILIATE) ---
+  const handleOpenBrokerCompanyModal = (mode: "create" | "edit" | "affiliate", company?: any) => {
+    setBrokerCompanyModalMode(mode);
+    setAffiliateError("");
+    setBrokerCompSuccess("");
+    if (mode === "edit" && company) {
+      setBrokerEditingCompany(company);
+      setBrokerCompName(company.NombreEmpresa || company.Nombre_Empresa || "");
+      setBrokerCompOwner(company.PropietarioEmpresa || company.PropietarioEmpres || company.PropietarioEmpresaNombre || "");
+      setBrokerCompEmail(company.mailEmpresa || "");
+      setBrokerCompUrl(company.urlEmpresaUnico || slugify(company.NombreEmpresa || ""));
+      setBrokerCompAdminPassword("");
+      const phones = Array.isArray(company.TelefonosEmpresa) ? company.TelefonosEmpresa : [];
+      setBrokerCompPhone(phones[0] || "");
+      setBrokerCompAddress(company.DireccionEmpresa || "");
+      setBrokerCompDesc(stripAtencionPrefix(company.DescripcionEmpresa || ""));
+      setBrokerCompLogoPreview(company.logoEmpresa || company.foto_empresa || "");
+      setBrokerCompLogoFile(null);
+
+      const modInfo = getCompanyModalityInfo(company);
+      setBrokerCompModalidad(modInfo.modalidad);
+      setBrokerCompMontoMensual(String(modInfo.monto_mensual));
+      setBrokerCompPorcentajeEntrega(String(modInfo.porcentaje_entrega));
+    } else {
+      setBrokerEditingCompany(null);
+      setBrokerCompName("");
+      setBrokerCompOwner("");
+      setBrokerCompEmail("");
+      setBrokerCompUrl("");
+      setBrokerCompAdminPassword("");
+      setBrokerCompPhone("");
+      setBrokerCompAddress("");
+      setBrokerCompDesc("");
+      setBrokerCompLogoPreview("");
+      setBrokerCompLogoFile(null);
+      setBrokerCompModalidad("mensual");
+      setBrokerCompMontoMensual("1500");
+      setBrokerCompPorcentajeEntrega("10");
+      setAffiliateSelectedCompanyId("");
+    }
+    setAffiliateCompanyModalOpen(true);
+  };
+
+  const handleBrokerCompLogoUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setBrokerCompLogoFile(file);
+    const reader = new FileReader();
+    reader.onload = (ev) => {
+      if (ev.target?.result) {
+        setBrokerCompLogoPreview(ev.target.result as string);
+      }
+    };
+    reader.readAsDataURL(file);
+  };
+
+  const handleSaveBrokerCompany = async (e: React.FormEvent, loggedBrokerId: string) => {
+    e.preventDefault();
+    if (brokerCompanyModalMode === "affiliate") {
+      await handleAffiliateCompanyToBroker(e, loggedBrokerId);
+      return;
+    }
+
+    if (!brokerCompName.trim()) {
+      setAffiliateError("El nombre del negocio es obligatorio.");
+      return;
+    }
+
+    const isEdit = brokerCompanyModalMode === "edit" && brokerEditingCompany;
+
+    if (!isEdit && brokerCompEmail.trim() && brokerCompAdminPassword.trim() && brokerCompAdminPassword.trim().length < 6) {
+      setAffiliateError("La contraseña del usuario administrador del negocio debe tener al menos 6 caracteres.");
+      return;
+    }
+
+    setAffiliateIsLoading(true);
+    setAffiliateError("");
+    setBrokerCompSuccess("");
+
+    try {
+      const targetCompanyId = isEdit ? brokerEditingCompany.idEmpresa : generateRandomCompanyId();
+
+      let uploadedLogoUrl = brokerCompLogoPreview;
+      if (brokerCompLogoFile) {
+        try {
+          const fileExt = brokerCompLogoFile.name.split('.').pop() || "png";
+          const fileName = `logos_empresas/${Date.now()}_${targetCompanyId.replace(/[^a-zA-Z0-9]/g, '_')}.${fileExt}`;
+          const { data: uploadData, error: uploadErr } = await supabase.storage
+            .from("general")
+            .upload(fileName, brokerCompLogoFile, { cacheControl: "3600", upsert: false });
+
+          if (!uploadErr && uploadData) {
+            const { data: urlData } = supabase.storage.from("general").getPublicUrl(fileName);
+            uploadedLogoUrl = urlData.publicUrl;
+          }
+        } catch (upErr) {
+          console.warn("Logo upload fallback:", upErr);
+        }
+      }
+
+      const phonesArr = brokerCompPhone.trim() ? [brokerCompPhone.trim()] : [];
+      const slug = (brokerCompUrl.trim() ? slugify(brokerCompUrl.trim()) : slugify(brokerCompName.trim())) || `negocio-${Date.now()}`;
+      const keepAtencion = isEdit ? isCompanyMarkedAtencion(brokerEditingCompany) : false;
+
+      const finalDescription = buildCompanyDescriptionWithTags(
+        brokerCompDesc,
+        brokerCompModalidad,
+        brokerCompMontoMensual,
+        brokerCompPorcentajeEntrega,
+        keepAtencion
+      );
+
+      const basePayload: any = {
+        NombreEmpresa: brokerCompName.trim(),
+        PropietarioEmpresaNombre: brokerCompOwner.trim() || null,
+        mailEmpresa: brokerCompEmail.trim().toLowerCase() || null,
+        urlEmpresaUnico: slug,
+        logoEmpresa: uploadedLogoUrl || null,
+        TelefonosEmpresa: phonesArr,
+        DireccionEmpresa: brokerCompAddress.trim() || null,
+        DescripcionEmpresa: finalDescription || null
+      };
+
+      const extendedModalityCols: any = {
+        modalidad_cobro: brokerCompModalidad,
+        monto_mensual: brokerCompModalidad === "mensual" ? (Number(brokerCompMontoMensual) || 0) : null,
+        porcentaje_entrega: brokerCompModalidad === "porcentaje_entrega" ? (Number(brokerCompPorcentajeEntrega) || 0) : null
+      };
+
+      if (isEdit) {
+        // Attempt update with new modality columns first; fallback if columns haven't been added yet
+        const { error: extUpdErr } = await supabase
+          .from("Empresa")
+          .update({ ...basePayload, ...extendedModalityCols })
+          .eq("idEmpresa", targetCompanyId);
+
+        if (extUpdErr) {
+          const { error: fallbackUpdErr } = await supabase
+            .from("Empresa")
+            .update(basePayload)
+            .eq("idEmpresa", targetCompanyId);
+          if (fallbackUpdErr) throw fallbackUpdErr;
+        }
+
+        setBrokerCompSuccess("¡Datos y modalidad del negocio actualizados exitosamente!");
+      } else {
+        // 1. Insert new row into Empresa (try with new modality columns first, fallback to base columns)
+        const { error: extInsErr } = await supabase
+          .from("Empresa")
+          .insert({
+            idEmpresa: targetCompanyId,
+            ...basePayload,
+            ...extendedModalityCols
+          });
+
+        if (extInsErr) {
+          const { error: fallbackInsErr } = await supabase
+            .from("Empresa")
+            .insert({
+              idEmpresa: targetCompanyId,
+              ...basePayload
+            });
+          if (fallbackInsErr) throw fallbackInsErr;
+        }
+
+        // 2. If email + password provided, create authenticated Admin user for this business so they can log in right away
+        if (brokerCompEmail.trim() && brokerCompAdminPassword.trim().length >= 6) {
+          const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL || "";
+          const supabaseAnonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || "";
+          const userEmail = brokerCompEmail.trim().toLowerCase();
+          const userName = (brokerCompOwner || brokerCompName).trim();
+          let targetUserId = crypto.randomUUID();
+
+          try {
+            const signupRes = await fetch(`${supabaseUrl}/auth/v1/signup`, {
+              method: "POST",
+              headers: {
+                "Content-Type": "application/json",
+                "apikey": supabaseAnonKey
+              },
+              body: JSON.stringify({
+                email: userEmail,
+                password: brokerCompAdminPassword.trim(),
+                options: {
+                  data: {
+                    name: userName,
+                    role: "Administrador"
+                  }
+                }
+              })
+            });
+            const resData = await signupRes.json();
+            if (signupRes.ok && (resData.id || resData.user?.id)) {
+              targetUserId = resData.id || resData.user?.id;
+            }
+          } catch (authErr) {
+            console.warn("Auth signup note for business admin:", authErr);
+          }
+
+          await supabase.from("users").upsert({
+            IDUser: targetUserId,
+            name: userName,
+            mail: userEmail,
+            isAdmin: true,
+            superAdmin: false,
+            Rol: "Administrador",
+            IDEmpresa: targetCompanyId,
+            Sucursales: []
+          }, { onConflict: "IDUser" });
+
+          try {
+            const localUsers = JSON.parse(localStorage.getItem("reparto_local_users") || "[]");
+            localUsers.push({
+              IDUser: targetUserId,
+              name: userName,
+              mail: userEmail,
+              password: brokerCompAdminPassword.trim(),
+              isAdmin: true,
+              superAdmin: false,
+              Rol: "Administrador",
+              IDEmpresa: targetCompanyId
+            });
+            localStorage.setItem("reparto_local_users", JSON.stringify(localUsers));
+          } catch {}
+        }
+
+        // 3. Ensure personalizacion_web row exists
+        try {
+          await supabase.from("personalizacion_web").insert({
+            ID_Empresa: targetCompanyId,
+            logo: uploadedLogoUrl || "",
+            portada: "",
+            orden_web: ["hero", "sucursales", "productos", "galeria", "contacto"],
+            sucursales_activas: [],
+            numero_whatsapp: brokerCompPhone.trim() ? Number(brokerCompPhone.replace(/\D/g, '')) : null,
+            correo_general_info: brokerCompEmail.trim() || "",
+            color_texto: "#0f172a",
+            color_titulos: "#F7340C",
+            color_fondo: "#ffffff",
+            galeria_fotos: [],
+            meta_titulo: brokerCompName.trim(),
+            meta_descripcion: brokerCompDesc.trim() || "Pide tus productos favoritos directamente a domicilio."
+          });
+        } catch (pwErr) {
+          console.warn("personalizacion_web note:", pwErr);
+        }
+
+        // 4. Create initial Matriz sucursal so the business is ready to operate
+        try {
+          await supabase.from("Sucursales").insert([{
+            IDSucursal: crypto.randomUUID(),
+            IDEmpresa: targetCompanyId,
+            NombreSucursal: `${brokerCompName.trim()} - Matriz`,
+            DireccionSucursal: brokerCompAddress.trim() || null,
+            Latitud: null,
+            Longitud: null,
+            LinkGoogleMaps: null,
+            FotosSucursales: uploadedLogoUrl ? [uploadedLogoUrl] : [],
+            Tarifas: [{ min_km: 0, max_km: 5, precio: 40 }],
+            DisponibleSucursal: true,
+            Disponibilidad: true
+          }]);
+        } catch (sucErr) {
+          console.warn("Initial sucursal creation note:", sucErr);
+        }
+
+        // 5. Associate with the logged-in broker
+        if (loggedBrokerId) {
+          const brokerObj = brokersList.find(b => String(b.id) === String(loggedBrokerId));
+          const currentCompanies: string[] = brokerObj?.empresas_asociadas || [];
+          const updatedCompanies = [...currentCompanies, targetCompanyId];
+
+          await supabase
+            .from("brokers")
+            .update({ empresas_asociadas: updatedCompanies })
+            .eq("id", loggedBrokerId);
+
+          setBrokersList(prev => prev.map(b => {
+            if (String(b.id) === String(loggedBrokerId)) {
+              return { ...b, empresas_asociadas: updatedCompanies };
+            }
+            return b;
+          }));
+        }
+
+        setBrokerCompSuccess("¡Nuevo negocio creado desde cero y afiliado exitosamente a tu red!");
+      }
+
+      await fetchSaCompanies();
+      await fetchBrokers();
+      await fetchBrokerSucursales();
+
+      setTimeout(() => {
+        setAffiliateCompanyModalOpen(false);
+        setBrokerEditingCompany(null);
+      }, 650);
+    } catch (err: any) {
+      console.error("Error saving broker company:", err);
+      setAffiliateError(err.message || "Error al guardar el negocio.");
+    } finally {
+      setAffiliateIsLoading(false);
+    }
+  };
+
+  const handleAffiliateCompanyToBroker = async (e: React.FormEvent, loggedBrokerId: string) => {
+    e.preventDefault();
+    if (!affiliateSelectedCompanyId) {
+      setAffiliateError("Por favor selecciona una empresa.");
+      return;
+    }
+
+    setAffiliateIsLoading(true);
+    setAffiliateError("");
+
+    try {
+      const brokerObj = brokersList.find(b => String(b.id) === String(loggedBrokerId));
+      if (!brokerObj) throw new Error("No se encontró el registro del broker actual.");
+
+      const currentCompanies: string[] = brokerObj.empresas_asociadas || [];
+      if (currentCompanies.some(id => String(id).trim().toLowerCase() === String(affiliateSelectedCompanyId).trim().toLowerCase())) {
+        setAffiliateError("Esta empresa ya se encuentra afiliada a tu red.");
+        setAffiliateIsLoading(false);
+        return;
+      }
+
+      const updatedCompanies = [...currentCompanies, affiliateSelectedCompanyId];
+      const { error: updateErr } = await supabase
+        .from("brokers")
+        .update({ empresas_asociadas: updatedCompanies })
+        .eq("id", loggedBrokerId);
+
+      if (updateErr) throw updateErr;
+
+      setBrokersList(prev => prev.map(b => {
+        if (String(b.id) === String(loggedBrokerId)) {
+          return { ...b, empresas_asociadas: updatedCompanies };
+        }
+        return b;
+      }));
+
+      await fetchBrokers();
+      await fetchBrokerSucursales();
+      setAffiliateCompanyModalOpen(false);
+      setAffiliateSelectedCompanyId("");
+    } catch (err: any) {
+      console.error("Error affiliating company to broker:", err);
+      setAffiliateError(err.message || "Error al afiliar la empresa.");
+    } finally {
+      setAffiliateIsLoading(false);
+    }
   };
 
   const handleCloseSucursalModal = () => {
@@ -3755,23 +4981,92 @@ export default function Dashboard() {
         }
       }
 
-      const updatePayload = {
+      const wasAtencion = isSucursalMarkedAtencion(editingSucursal);
+      if (wasAtencion && !finalTarifas.some((t: any) => t && (t.estado_atencion === true || t.status === "Atención"))) {
+        finalTarifas.push({
+          estado_atencion: true,
+          status: "Atención",
+          motivo: "Solicitada baja por Broker (Pendiente de eliminación por SuperAdmin)"
+        });
+      }
+
+      const targetEmpresaId = sucursalFormEmpresaId || editingSucursal.IDEmpresa;
+      if (!targetEmpresaId) {
+        setSucursalError("Por favor, selecciona el negocio cliente al que pertenece esta sucursal.");
+        setSucursalIsLoading(false);
+        return;
+      }
+
+      const cleanedPhones = sucursalFormTelefono.trim()
+        ? [sucursalFormTelefono.trim()]
+        : (Array.isArray(editingSucursal.TelefonosSucursal) ? editingSucursal.TelefonosSucursal : []);
+
+      const sucursalPayload = {
+        IDSucursal: editingSucursal.IDSucursal,
+        IDEmpresa: targetEmpresaId,
+        NombreSucursal: sucursalFormNombre.trim() || editingSucursal.NombreSucursal || "Sucursal",
+        TelefonosSucursal: cleanedPhones,
         DireccionSucursal: sucursalFormDireccion.trim() || null,
         Latitud: sucursalFormLatitud !== "" ? Number(sucursalFormLatitud) : null,
         Longitud: sucursalFormLongitud !== "" ? Number(sucursalFormLongitud) : null,
         LinkGoogleMaps: sucursalFormLinkGoogleMaps.trim() || null,
         FotosSucursales: finalFotos,
-        Tarifas: finalTarifas
+        Tarifas: finalTarifas,
+        DisponibleSucursal: !wasAtencion,
+        Disponibilidad: !wasAtencion
       };
 
-      const { error: updateErr } = await supabase
+      // Check if sucursal exists in Sucursales table
+      const { data: existingSuc } = await supabase
         .from("Sucursales")
-        .update(updatePayload)
-        .eq("IDSucursal", editingSucursal.IDSucursal);
+        .select("IDSucursal")
+        .eq("IDSucursal", editingSucursal.IDSucursal)
+        .maybeSingle();
 
-      if (updateErr) throw updateErr;
+      if (existingSuc) {
+        const { error: updateErr } = await supabase
+          .from("Sucursales")
+          .update(sucursalPayload)
+          .eq("IDSucursal", editingSucursal.IDSucursal);
+        if (updateErr) throw updateErr;
+      } else {
+        const { error: insertErr } = await supabase
+          .from("Sucursales")
+          .insert([sucursalPayload]);
+        if (insertErr) throw insertErr;
 
-      setSucursalSuccess("¡Configuración de sucursal y tarifas actualizada exitosamente!");
+        // Automatically activate the newly uploaded sucursal in the client's personalizacion_web row
+        try {
+          const { data: pwRow } = await supabase
+            .from("personalizacion_web")
+            .select("id, sucursales_activas")
+            .eq("ID_Empresa", targetEmpresaId)
+            .maybeSingle();
+
+          if (pwRow?.id) {
+            const currentActivas: string[] = Array.isArray(pwRow.sucursales_activas) ? pwRow.sucursales_activas : [];
+            if (!currentActivas.includes(editingSucursal.IDSucursal)) {
+              const updatedActivas = [...currentActivas, editingSucursal.IDSucursal];
+              await supabase
+                .from("personalizacion_web")
+                .update({ sucursales_activas: updatedActivas })
+                .eq("id", pwRow.id);
+
+              if (String(brokerSelectedWebCompanyId) === String(targetEmpresaId)) {
+                setWebSucursalesActivas(updatedActivas);
+              }
+            }
+          }
+        } catch (pwSyncErr) {
+          console.warn("Could not auto-sync new sucursal to personalizacion_web:", pwSyncErr);
+        }
+      }
+
+      setSucursalSuccess(
+        existingSuc
+          ? "¡Sucursal y tarifas del cliente actualizadas exitosamente!"
+          : "¡Nueva sucursal subida y vinculada al negocio cliente exitosamente!"
+      );
       await fetchBrokerSucursales();
 
       setTimeout(() => {
@@ -3869,8 +5164,17 @@ export default function Dashboard() {
       logoEmpresa: uploadedLogoUrl,
       foto_empresa: uploadedLogoUrl,
       TelefonosEmpresa: cleanedPhones,
-      DescripcionEmpresa: newCompDesc.trim(),
+      DescripcionEmpresa: buildCompanyDescriptionWithTags(
+        newCompDesc,
+        newCompModalidad,
+        newCompMontoMensual,
+        newCompPorcentajeEntrega,
+        editingCompany ? isCompanyMarkedAtencion(editingCompany) : false
+      ),
       DireccionEmpresa: newCompAddress.trim(),
+      modalidad_cobro: newCompModalidad,
+      monto_mensual: newCompModalidad === "mensual" ? (Number(newCompMontoMensual) || 0) : null,
+      porcentaje_entrega: newCompModalidad === "porcentaje_entrega" ? (Number(newCompPorcentajeEntrega) || 0) : null,
       created_at: new Date().toISOString()
     };
 
@@ -3878,44 +5182,59 @@ export default function Dashboard() {
     const processedUserIds: string[] = [];
 
     try {
+      const baseDbPayload = {
+        NombreEmpresa: companyData.NombreEmpresa,
+        PropietarioEmpresaNombre: companyData.PropietarioEmpresaNombre,
+        mailEmpresa: companyData.mailEmpresa,
+        urlEmpresaUnico: companyData.urlEmpresaUnico,
+        logoEmpresa: companyData.logoEmpresa,
+        TelefonosEmpresa: companyData.TelefonosEmpresa,
+        DescripcionEmpresa: companyData.DescripcionEmpresa,
+        DireccionEmpresa: companyData.DireccionEmpresa
+      };
+      const extDbPayload = {
+        ...baseDbPayload,
+        modalidad_cobro: companyData.modalidad_cobro,
+        monto_mensual: companyData.monto_mensual,
+        porcentaje_entrega: companyData.porcentaje_entrega
+      };
+
       if (editingCompany) {
-        const { error: dbErr } = await supabase
+        const { error: extErr } = await supabase
           .from("Empresa")
-          .update({
-            NombreEmpresa: companyData.NombreEmpresa,
-            PropietarioEmpresaNombre: companyData.PropietarioEmpresaNombre,
-            mailEmpresa: companyData.mailEmpresa,
-            urlEmpresaUnico: companyData.urlEmpresaUnico,
-            logoEmpresa: companyData.logoEmpresa,
-            TelefonosEmpresa: companyData.TelefonosEmpresa,
-            DescripcionEmpresa: companyData.DescripcionEmpresa,
-            DireccionEmpresa: companyData.DireccionEmpresa
-          })
+          .update(extDbPayload)
           .eq("idEmpresa", companyIdToUse);
 
-        if (dbErr) {
-          console.warn("Database update failed: ", dbErr.message);
-          throw dbErr;
+        if (extErr) {
+          const { error: dbErr } = await supabase
+            .from("Empresa")
+            .update(baseDbPayload)
+            .eq("idEmpresa", companyIdToUse);
+          if (dbErr) {
+            console.warn("Database update failed: ", dbErr.message);
+            throw dbErr;
+          }
         }
       } else {
         // Step 1: Insert new company
-        const { error: dbErr } = await supabase
+        const { error: extErr } = await supabase
           .from("Empresa")
           .insert({
             idEmpresa: companyData.idEmpresa,
-            NombreEmpresa: companyData.NombreEmpresa,
-            PropietarioEmpresaNombre: companyData.PropietarioEmpresaNombre,
-            mailEmpresa: companyData.mailEmpresa,
-            urlEmpresaUnico: companyData.urlEmpresaUnico,
-            logoEmpresa: companyData.logoEmpresa,
-            TelefonosEmpresa: companyData.TelefonosEmpresa,
-            DescripcionEmpresa: companyData.DescripcionEmpresa,
-            DireccionEmpresa: companyData.DireccionEmpresa
+            ...extDbPayload
           });
 
-        if (dbErr) {
-          console.warn("Database insert failed: ", dbErr.message);
-          throw dbErr;
+        if (extErr) {
+          const { error: dbErr } = await supabase
+            .from("Empresa")
+            .insert({
+              idEmpresa: companyData.idEmpresa,
+              ...baseDbPayload
+            });
+          if (dbErr) {
+            console.warn("Database insert failed: ", dbErr.message);
+            throw dbErr;
+          }
         }
       }
 
@@ -4138,7 +5457,7 @@ export default function Dashboard() {
   };
 
   // ========== PAYMENT CONFIG FUNCTIONS ==========
-  const loadPaymentConfig = async () => {
+  async function loadPaymentConfig() {
     setPayIsLoading(true);
     setPayError("");
     setPayMessage("");
@@ -4253,8 +5572,17 @@ export default function Dashboard() {
   const MAX_LOGO_BYTES = 250 * 1024 * 1024; // 250 MB
   const MAX_IMAGE_BYTES = 350 * 1024 * 1024; // 350 MB
 
-  const loadWebCustomization = async () => {
-    if (!currentCompanyId) return;
+  const getTargetWebCompanyId = (overrideCompanyId?: string) => {
+    if (overrideCompanyId) return overrideCompanyId;
+    if ((isBroker || isSuperAdmin) && activeTab === "broker-client-customization" && brokerSelectedWebCompanyId) {
+      return brokerSelectedWebCompanyId;
+    }
+    return currentCompanyId;
+  };
+
+  async function loadWebCustomization(overrideCompanyId?: string) {
+    const targetCompanyId = getTargetWebCompanyId(overrideCompanyId);
+    if (!targetCompanyId) return;
     setWebIsLoading(true);
     setWebError("");
     setWebMessage("");
@@ -4264,7 +5592,7 @@ export default function Dashboard() {
       const { data: compData } = await supabase
         .from("Empresa")
         .select("NombreEmpresa, DescripcionEmpresa, logoEmpresa, foto_empresa, mailEmpresa, TelefonosEmpresa")
-        .eq("idEmpresa", currentCompanyId)
+        .eq("idEmpresa", targetCompanyId)
         .maybeSingle();
 
       const fallbackLogo = compData?.logoEmpresa || compData?.foto_empresa || "";
@@ -4273,13 +5601,21 @@ export default function Dashboard() {
         ? String(compData.TelefonosEmpresa[0]).replace(/\D/g, "")
         : "";
       const fallbackTitulo = compData?.NombreEmpresa || "Menú Digital y Pedidos";
-      const fallbackDesc = compData?.DescripcionEmpresa || "Pide tus productos favoritos directamente a domicilio o con recogida en sucursal.";
+      const fallbackDesc = compData?.DescripcionEmpresa
+        ? String(compData.DescripcionEmpresa).replace(/\s*\[ATENCIÓN_ELIMINAR\]\s*/g, "").replace(/\s*\[MODALIDAD:[^\]]+\]\s*/g, "").trim()
+        : "Pide tus productos favoritos directamente a domicilio o con recogida en sucursal.";
+
+      const defaultBranchIds = ((isBroker || isSuperAdmin) && (overrideCompanyId || activeTab === "broker-client-customization"))
+        ? brokerSucursalesList
+            .filter(s => String(s.IDEmpresa || "").trim().toLowerCase() === String(targetCompanyId).trim().toLowerCase())
+            .map(s => String(s.IDSucursal || s.id))
+        : branches.map(b => b.id);
 
       // 2. Fetch row from personalizacion_web
       const { data, error } = await supabase
         .from("personalizacion_web")
         .select("*")
-        .eq("ID_Empresa", currentCompanyId)
+        .eq("ID_Empresa", targetCompanyId)
         .maybeSingle();
 
       if (!error && data) {
@@ -4309,14 +5645,13 @@ export default function Dashboard() {
         setWebSucursalesActivas(
           Array.isArray(data.sucursales_activas)
             ? data.sucursales_activas
-            : branches.map(b => b.id)
+            : defaultBranchIds
         );
         setWebConfigLoaded(true);
       } else {
         // Automatically create unique default row in personalizacion_web for this company
-        const defaultBranchIds = branches.map(b => b.id);
         const defaultWebData = {
-          ID_Empresa: currentCompanyId,
+          ID_Empresa: targetCompanyId,
           logo: fallbackLogo,
           portada: "",
           orden_web: ["hero", "sucursales", "productos", "galeria", "contacto"],
@@ -4342,6 +5677,8 @@ export default function Dashboard() {
 
         if (newRow?.id) {
           setWebRowId(newRow.id);
+        } else {
+          setWebRowId(null);
         }
         setWebLogo(fallbackLogo);
         setWebPortada("");
@@ -4377,13 +5714,14 @@ export default function Dashboard() {
       return;
     }
 
+    const targetCompanyId = getTargetWebCompanyId();
     setWebLogoUploading(true);
     setWebError("");
     setWebMessage("");
 
     try {
       const fileExt = file.name.split('.').pop() || "png";
-      const fileName = `personalizacion_web/${currentCompanyId}_logo_${Date.now()}.${fileExt}`;
+      const fileName = `personalizacion_web/${targetCompanyId}_logo_${Date.now()}.${fileExt}`;
       const { data, error } = await supabase.storage
         .from("general")
         .upload(fileName, file, { upsert: true, cacheControl: "3600" });
@@ -4412,13 +5750,14 @@ export default function Dashboard() {
       return;
     }
 
+    const targetCompanyId = getTargetWebCompanyId();
     setWebPortadaUploading(true);
     setWebError("");
     setWebMessage("");
 
     try {
       const fileExt = file.name.split('.').pop() || "png";
-      const fileName = `personalizacion_web/${currentCompanyId}_portada_${Date.now()}.${fileExt}`;
+      const fileName = `personalizacion_web/${targetCompanyId}_portada_${Date.now()}.${fileExt}`;
       const { data, error } = await supabase.storage
         .from("general")
         .upload(fileName, file, { upsert: true, cacheControl: "3600" });
@@ -4442,6 +5781,7 @@ export default function Dashboard() {
     const files = e.target.files;
     if (!files || files.length === 0) return;
 
+    const targetCompanyId = getTargetWebCompanyId();
     setWebGaleriaUploading(true);
     setWebError("");
     setWebMessage("");
@@ -4458,7 +5798,7 @@ export default function Dashboard() {
         }
 
         const fileExt = file.name.split('.').pop() || "jpg";
-        const fileName = `personalizacion_web/${currentCompanyId}_galeria_${Date.now()}_${i}.${fileExt}`;
+        const fileName = `personalizacion_web/${targetCompanyId}_galeria_${Date.now()}_${i}.${fileExt}`;
         const { data, error } = await supabase.storage
           .from("general")
           .upload(fileName, file, { upsert: true, cacheControl: "3600" });
@@ -4521,8 +5861,9 @@ export default function Dashboard() {
 
   const handleSaveWebCustomization = async (e?: React.FormEvent) => {
     if (e) e.preventDefault();
-    if (!currentCompanyId) {
-      setWebError("No se ha seleccionado ninguna empresa activa.");
+    const targetCompanyId = getTargetWebCompanyId();
+    if (!targetCompanyId) {
+      setWebError("No se ha seleccionado ningún cliente o empresa activa.");
       return;
     }
 
@@ -4534,7 +5875,7 @@ export default function Dashboard() {
       const phoneClean = webNumeroWhatsapp ? Number(String(webNumeroWhatsapp).replace(/\D/g, "")) : null;
 
       const payload = {
-        ID_Empresa: currentCompanyId.trim(),
+        ID_Empresa: targetCompanyId.trim(),
         logo: webLogo || "",
         portada: webPortada || "",
         orden_web: webOrdenWeb,
@@ -4564,7 +5905,7 @@ export default function Dashboard() {
         const { data: existing } = await supabase
           .from("personalizacion_web")
           .select("id")
-          .eq("ID_Empresa", currentCompanyId)
+          .eq("ID_Empresa", targetCompanyId)
           .maybeSingle();
 
         if (existing?.id) {
@@ -4586,6 +5927,14 @@ export default function Dashboard() {
         }
       }
 
+      if (webLogo && (isBroker || isSuperAdmin)) {
+        await supabase
+          .from("Empresa")
+          .update({ logoEmpresa: webLogo })
+          .eq("idEmpresa", targetCompanyId);
+        fetchSaCompanies();
+      }
+
       setWebMessage("¡Personalización de la landing page guardada con éxito!");
       setTimeout(() => {
         setWebMessage("");
@@ -4597,6 +5946,756 @@ export default function Dashboard() {
       setWebIsSaving(false);
     }
   };
+
+  // Shared exact Web Customization form used by BOTH the Client (web-customization) and the Broker (broker-client-customization)
+  const renderSharedWebCustomizationForm = (
+    targetBranchesList: { id: string; name: string; address?: string }[],
+    targetCompanySlugOrId: string
+  ) => (
+    <div style={{ display: "flex", flexDirection: "column", gap: "16px" }}>
+      {/* Action Bar */}
+      <div className="glass-panel" style={{ padding: "14px 18px", display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "12px" }}>
+        <div>
+          <h3 className={styles.sectionTitle} style={{ fontSize: "1rem", margin: 0 }}>
+            Configuración de Tienda en Línea
+          </h3>
+          <p style={{ fontSize: "0.78rem", color: "var(--text-muted)", marginTop: "2px", marginBottom: 0 }}>
+            Logotipo, colores, fotos, sucursales visibles y enlaces del sitio web.
+          </p>
+        </div>
+        <div style={{ display: "flex", gap: "10px", alignItems: "center" }}>
+          <button
+            type="button"
+            onClick={() => handleSaveWebCustomization()}
+            disabled={webIsSaving || webIsLoading}
+            className={styles.formBtn}
+            style={{ margin: 0, padding: "8px 18px", fontSize: "0.82rem", display: "flex", alignItems: "center", gap: "6px", width: "auto" }}
+          >
+            <Save size={15} /> {webIsSaving ? "Guardando..." : "Guardar Cambios"}
+          </button>
+        </div>
+      </div>
+
+      {/* Status Alerts */}
+      {webError && (
+        <div style={{ color: "var(--danger)", fontSize: "0.85rem", padding: "14px 18px", background: "var(--danger-glow)", borderRadius: "var(--radius-md)", borderLeft: "4px solid var(--danger)" }}>
+          {webError}
+        </div>
+      )}
+      {webMessage && (
+        <div style={{ color: "var(--success)", fontSize: "0.85rem", padding: "14px 18px", background: "var(--success-glow)", borderRadius: "var(--radius-md)", borderLeft: "4px solid var(--success)", fontWeight: 500 }}>
+          {webMessage}
+        </div>
+      )}
+
+      {/* Master Form Grid 1: Visual Media & Colors */}
+      <div style={{ display: "grid", gridTemplateColumns: "1.1fr 1fr", gap: "24px" }}>
+        
+        {/* Left Column: Logo, Portada & Galería */}
+        <div style={{ display: "flex", flexDirection: "column", gap: "20px" }}>
+          
+          {/* Card: Logo de la Web */}
+          <div className="glass-panel" style={{ padding: "20px", borderRadius: "var(--radius-lg)" }}>
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "12px" }}>
+              <h4 className={styles.inputLabel} style={{ margin: 0, fontSize: "0.95rem" }}>Logotipo Oficial (Máx 250 MB)</h4>
+              <span style={{ fontSize: "0.7rem", color: "var(--text-muted)" }}>Proporción cuadrada 1:1</span>
+            </div>
+
+            <div style={{
+              border: "2px dashed var(--border-color)",
+              borderRadius: "var(--radius-md)",
+              padding: "16px",
+              textAlign: "center",
+              background: "rgba(0,0,0,0.02)",
+              display: "flex",
+              flexDirection: "column",
+              alignItems: "center",
+              justifyContent: "center",
+              minHeight: "140px"
+            }}>
+              {webLogo ? (
+                <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: "12px" }}>
+                  <img 
+                    src={webLogo} 
+                    alt="Logo Web" 
+                    style={{ width: "100px", height: "100px", borderRadius: "var(--radius-md)", objectFit: "cover", border: "1px solid var(--border-color)" }} 
+                  />
+                  <div style={{ display: "flex", gap: "10px" }}>
+                    <label style={{ cursor: "pointer", fontSize: "0.75rem", color: "var(--primary)", background: "var(--primary-glow)", border: "1px solid rgba(247, 52, 12, 0.2)", borderRadius: "var(--radius-sm)", padding: "4px 10px" }}>
+                      Cambiar Logo
+                      <input type="file" accept="image/*" onChange={handleWebLogoUpload} style={{ display: "none" }} disabled={webLogoUploading} />
+                    </label>
+                    <button
+                      type="button"
+                      onClick={() => setWebLogo("")}
+                      style={{ fontSize: "0.75rem", color: "var(--danger)", background: "rgba(239, 68, 68, 0.08)", border: "1px solid rgba(239, 68, 68, 0.2)", borderRadius: "var(--radius-sm)", padding: "4px 10px", cursor: "pointer" }}
+                    >
+                      Remover
+                    </button>
+                  </div>
+                </div>
+              ) : (
+                <label style={{ cursor: "pointer", width: "100%", display: "flex", flexDirection: "column", alignItems: "center", gap: "8px" }}>
+                  <Upload size={28} style={{ color: "var(--text-muted)" }} />
+                  <span style={{ fontSize: "0.82rem", color: "var(--text-secondary)", fontWeight: 500 }}>
+                    {webLogoUploading ? "Subiendo al bucket..." : "Subir logo de la web"}
+                  </span>
+                  <span style={{ fontSize: "0.7rem", color: "var(--text-muted)" }}>
+                    Límite: hasta 250 MB. PNG, JPG, SVG o WEBP.
+                  </span>
+                  <input type="file" accept="image/*" onChange={handleWebLogoUpload} style={{ display: "none" }} disabled={webLogoUploading} />
+                </label>
+              )}
+            </div>
+          </div>
+
+          {/* Card: Portada / Banner */}
+          <div className="glass-panel" style={{ padding: "20px", borderRadius: "var(--radius-lg)" }}>
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "12px" }}>
+              <h4 className={styles.inputLabel} style={{ margin: 0, fontSize: "0.95rem" }}>Portada / Banner Principal (Máx 350 MB)</h4>
+              <span style={{ fontSize: "0.7rem", color: "var(--text-muted)" }}>Panorámica 16:9 / 21:9</span>
+            </div>
+
+            <div style={{
+              border: "2px dashed var(--border-color)",
+              borderRadius: "var(--radius-md)",
+              padding: "16px",
+              textAlign: "center",
+              background: "rgba(0,0,0,0.02)",
+              display: "flex",
+              flexDirection: "column",
+              alignItems: "center",
+              justifyContent: "center",
+              minHeight: "150px"
+            }}>
+              {webPortada ? (
+                <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: "12px", width: "100%" }}>
+                  <img 
+                    src={webPortada} 
+                    alt="Portada Web" 
+                    style={{ width: "100%", height: "130px", borderRadius: "var(--radius-md)", objectFit: "cover", border: "1px solid var(--border-color)" }} 
+                  />
+                  <div style={{ display: "flex", gap: "10px" }}>
+                    <label style={{ cursor: "pointer", fontSize: "0.75rem", color: "var(--primary)", background: "var(--primary-glow)", border: "1px solid rgba(247, 52, 12, 0.2)", borderRadius: "var(--radius-sm)", padding: "4px 10px" }}>
+                      Cambiar Portada
+                      <input type="file" accept="image/*" onChange={handleWebPortadaUpload} style={{ display: "none" }} disabled={webPortadaUploading} />
+                    </label>
+                    <button
+                      type="button"
+                      onClick={() => setWebPortada("")}
+                      style={{ fontSize: "0.75rem", color: "var(--danger)", background: "rgba(239, 68, 68, 0.08)", border: "1px solid rgba(239, 68, 68, 0.2)", borderRadius: "var(--radius-sm)", padding: "4px 10px", cursor: "pointer" }}
+                    >
+                      Remover
+                    </button>
+                  </div>
+                </div>
+              ) : (
+                <label style={{ cursor: "pointer", width: "100%", display: "flex", flexDirection: "column", alignItems: "center", gap: "8px" }}>
+                  <Camera size={28} style={{ color: "var(--text-muted)" }} />
+                  <span style={{ fontSize: "0.82rem", color: "var(--text-secondary)", fontWeight: 500 }}>
+                    {webPortadaUploading ? "Subiendo portada al bucket..." : "Subir imagen de portada / banner"}
+                  </span>
+                  <span style={{ fontSize: "0.7rem", color: "var(--text-muted)" }}>
+                    Límite: hasta 350 MB. Formato horizontal recomendado.
+                  </span>
+                  <input type="file" accept="image/*" onChange={handleWebPortadaUpload} style={{ display: "none" }} disabled={webPortadaUploading} />
+                </label>
+              )}
+            </div>
+          </div>
+
+          {/* Card: Galería de Fotos */}
+          <div className="glass-panel" style={{ padding: "20px", borderRadius: "var(--radius-lg)" }}>
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "12px", flexWrap: "wrap", gap: "8px" }}>
+              <div>
+                <h4 className={styles.inputLabel} style={{ margin: 0, fontSize: "0.95rem" }}>Galería de Fotos ({webGaleria.length})</h4>
+                <span style={{ fontSize: "0.7rem", color: "var(--text-muted)" }}>Máximo 350 MB por imagen</span>
+              </div>
+              <label style={{
+                background: "var(--primary-glow)",
+                border: "1px solid rgba(247, 52, 12, 0.2)",
+                color: "var(--primary)",
+                padding: "4px 10px",
+                borderRadius: "var(--radius-sm)",
+                fontSize: "0.72rem",
+                fontWeight: 600,
+                cursor: "pointer",
+                display: "flex",
+                alignItems: "center",
+                gap: "4px"
+              }}>
+                <Plus size={12} /> {webGaleriaUploading ? "Subiendo..." : "Agregar Fotos"}
+                <input type="file" accept="image/*" multiple onChange={handleWebGaleriaUpload} style={{ display: "none" }} disabled={webGaleriaUploading} />
+              </label>
+            </div>
+
+            {webGaleria.length > 0 ? (
+              <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(80px, 1fr))", gap: "10px", maxHeight: "260px", overflowY: "auto", padding: "4px" }}>
+                {webGaleria.map((photoUrl, idx) => (
+                  <div key={idx} style={{ position: "relative", width: "100%", height: "80px", borderRadius: "var(--radius-sm)", overflow: "hidden", border: "1px solid var(--border-color)" }}>
+                    <img src={photoUrl} alt={`Foto ${idx + 1}`} style={{ width: "100%", height: "100%", objectFit: "cover" }} />
+                    <button
+                      type="button"
+                      onClick={() => handleRemoveWebGaleriaPhoto(idx)}
+                      title="Eliminar foto"
+                      style={{
+                        position: "absolute",
+                        top: "4px",
+                        right: "4px",
+                        background: "rgba(0,0,0,0.65)",
+                        color: "#ef4444",
+                        border: "none",
+                        borderRadius: "50%",
+                        width: "22px",
+                        height: "22px",
+                        display: "flex",
+                        alignItems: "center",
+                        justifyContent: "center",
+                        cursor: "pointer"
+                      }}
+                    >
+                      <Trash2 size={12} />
+                    </button>
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <div style={{ textAlign: "center", padding: "20px", color: "var(--text-muted)", fontSize: "0.78rem", border: "1px dashed var(--border-color)", borderRadius: "var(--radius-md)" }}>
+                No hay fotografías en la galería aún. Haz clic en "Agregar Fotos" para mostrar tus productos o instalaciones.
+              </div>
+            )}
+          </div>
+
+        </div>
+
+        {/* Right Column: Colors, Live Preview & Contact */}
+        <div style={{ display: "flex", flexDirection: "column", gap: "20px" }}>
+          
+          {/* Card: Paleta de Colores RGB/HEX */}
+          <div className="glass-panel" style={{ padding: "20px", borderRadius: "var(--radius-lg)" }}>
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "14px" }}>
+              <div>
+                <h4 className={styles.inputLabel} style={{ margin: 0, fontSize: "0.95rem", display: "flex", alignItems: "center", gap: "8px" }}>
+                  <Palette size={16} style={{ color: "var(--primary)" }} /> Paleta de Colores (RGB / HEX)
+                </h4>
+                <span style={{ fontSize: "0.7rem", color: "var(--text-muted)" }}>Personaliza los tonos de fondo, títulos y texto</span>
+              </div>
+            </div>
+
+            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: "12px", marginBottom: "16px" }}>
+              {/* Color de Fondo */}
+              <div className={styles.formGroup} style={{ margin: 0 }}>
+                <label style={{ fontSize: "0.72rem", color: "var(--text-secondary)", fontWeight: 600, marginBottom: "6px", display: "block" }}>
+                  Color de Fondo
+                </label>
+                <div style={{ display: "flex", gap: "6px", alignItems: "center" }}>
+                  <input 
+                    type="color" 
+                    value={webColorFondo} 
+                    onChange={(e) => setWebColorFondo(e.target.value)}
+                    style={{ width: "36px", height: "36px", borderRadius: "var(--radius-sm)", border: "1px solid var(--border-color)", cursor: "pointer", padding: "2px", background: "none" }}
+                  />
+                  <input 
+                    type="text" 
+                    value={webColorFondo} 
+                    onChange={(e) => setWebColorFondo(e.target.value)}
+                    className={styles.formInput}
+                    style={{ padding: "6px 8px", fontSize: "0.8rem", fontFamily: "var(--font-mono)" }}
+                  />
+                </div>
+              </div>
+
+              {/* Color de Títulos */}
+              <div className={styles.formGroup} style={{ margin: 0 }}>
+                <label style={{ fontSize: "0.72rem", color: "var(--text-secondary)", fontWeight: 600, marginBottom: "6px", display: "block" }}>
+                  Color de Títulos
+                </label>
+                <div style={{ display: "flex", gap: "6px", alignItems: "center" }}>
+                  <input 
+                    type="color" 
+                    value={webColorTitulos} 
+                    onChange={(e) => setWebColorTitulos(e.target.value)}
+                    style={{ width: "36px", height: "36px", borderRadius: "var(--radius-sm)", border: "1px solid var(--border-color)", cursor: "pointer", padding: "2px", background: "none" }}
+                  />
+                  <input 
+                    type="text" 
+                    value={webColorTitulos} 
+                    onChange={(e) => setWebColorTitulos(e.target.value)}
+                    className={styles.formInput}
+                    style={{ padding: "6px 8px", fontSize: "0.8rem", fontFamily: "var(--font-mono)" }}
+                  />
+                </div>
+              </div>
+
+              {/* Color de Texto */}
+              <div className={styles.formGroup} style={{ margin: 0 }}>
+                <label style={{ fontSize: "0.72rem", color: "var(--text-secondary)", fontWeight: 600, marginBottom: "6px", display: "block" }}>
+                  Color de Texto
+                </label>
+                <div style={{ display: "flex", gap: "6px", alignItems: "center" }}>
+                  <input 
+                    type="color" 
+                    value={webColorTexto} 
+                    onChange={(e) => setWebColorTexto(e.target.value)}
+                    style={{ width: "36px", height: "36px", borderRadius: "var(--radius-sm)", border: "1px solid var(--border-color)", cursor: "pointer", padding: "2px", background: "none" }}
+                  />
+                  <input 
+                    type="text" 
+                    value={webColorTexto} 
+                    onChange={(e) => setWebColorTexto(e.target.value)}
+                    className={styles.formInput}
+                    style={{ padding: "6px 8px", fontSize: "0.8rem", fontFamily: "var(--font-mono)" }}
+                  />
+                </div>
+              </div>
+            </div>
+
+            {/* Presets rápidos */}
+            <div style={{ display: "flex", gap: "8px", alignItems: "center", marginBottom: "16px", flexWrap: "wrap" }}>
+              <span style={{ fontSize: "0.7rem", color: "var(--text-muted)" }}>Presets rápidos:</span>
+              <button
+                type="button"
+                onClick={() => { setWebColorFondo("#ffffff"); setWebColorTitulos("#F7340C"); setWebColorTexto("#0f172a"); }}
+                style={{ fontSize: "0.68rem", padding: "3px 8px", borderRadius: "var(--radius-sm)", border: "1px solid var(--border-color)", background: "rgba(255,255,255,0.03)", color: "var(--text-secondary)", cursor: "pointer" }}
+              >
+                Blanco / Rojo Oficial
+              </button>
+              <button
+                type="button"
+                onClick={() => { setWebColorFondo("#0f172a"); setWebColorTitulos("#F7340C"); setWebColorTexto("#f8fafc"); }}
+                style={{ fontSize: "0.68rem", padding: "3px 8px", borderRadius: "var(--radius-sm)", border: "1px solid var(--border-color)", background: "rgba(255,255,255,0.03)", color: "var(--text-secondary)", cursor: "pointer" }}
+              >
+                Oscuro Elegante
+              </button>
+              <button
+                type="button"
+                onClick={() => { setWebColorFondo("#ffffff"); setWebColorTitulos("#0f172a"); setWebColorTexto("#334155"); }}
+                style={{ fontSize: "0.68rem", padding: "3px 8px", borderRadius: "var(--radius-sm)", border: "1px solid var(--border-color)", background: "rgba(255,255,255,0.03)", color: "var(--text-secondary)", cursor: "pointer" }}
+              >
+                Negro Clásico
+              </button>
+            </div>
+
+            {/* Live Preview Widget */}
+            <div style={{
+              backgroundColor: webColorFondo,
+              border: "1px solid var(--border-color)",
+              borderRadius: "var(--radius-md)",
+              padding: "16px",
+              transition: "all 0.2s ease"
+            }}>
+              <div style={{ fontSize: "0.7rem", fontWeight: 700, textTransform: "uppercase", letterSpacing: "0.05em", color: webColorTitulos, marginBottom: "4px" }}>
+                Previsualización en Vivo de la Web
+              </div>
+              <h3 style={{ margin: "0 0 6px 0", fontSize: "1.1rem", fontWeight: 700, color: webColorTitulos }}>
+                Bienvenido a Nuestro Menú Digital
+              </h3>
+              <p style={{ margin: "0 0 12px 0", fontSize: "0.8rem", color: webColorTexto, lineHeight: "1.4" }}>
+                Pide tus alimentos y productos favoritos directamente a domicilio o con recogida en sucursal.
+              </p>
+              <div style={{ display: "flex", gap: "8px" }}>
+                <div style={{
+                  background: webColorTitulos,
+                  color: webColorFondo,
+                  padding: "6px 14px",
+                  borderRadius: "var(--radius-sm)",
+                  fontSize: "0.75rem",
+                  fontWeight: 600,
+                  display: "inline-block"
+                }}>
+                  Ver Productos
+                </div>
+                <div style={{
+                  background: "transparent",
+                  color: webColorTitulos,
+                  border: `1px solid ${webColorTitulos}`,
+                  padding: "6px 14px",
+                  borderRadius: "var(--radius-sm)",
+                  fontSize: "0.75rem",
+                  fontWeight: 600,
+                  display: "inline-block"
+                }}>
+                  Nuestras Sucursales
+                </div>
+              </div>
+            </div>
+          </div>
+
+          {/* Card: Canales de Contacto y Redes Sociales */}
+          <div className="glass-panel" style={{ padding: "20px", borderRadius: "var(--radius-lg)" }}>
+            <h4 className={styles.inputLabel} style={{ marginBottom: "14px", fontSize: "0.95rem" }}>
+              Contacto y Redes Sociales
+            </h4>
+
+            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "12px" }}>
+              <div className={styles.formGroup} style={{ margin: 0 }}>
+                <label className={styles.inputLabel} style={{ fontSize: "0.72rem" }}>WhatsApp Oficial de Pedidos</label>
+                <input
+                  type="tel"
+                  placeholder="Ej. 5512345678"
+                  value={webNumeroWhatsapp}
+                  onChange={(e) => setWebNumeroWhatsapp(e.target.value)}
+                  className={styles.formInput}
+                  style={{ padding: "8px 10px", fontSize: "0.82rem" }}
+                />
+              </div>
+
+              <div className={styles.formGroup} style={{ margin: 0 }}>
+                <label className={styles.inputLabel} style={{ fontSize: "0.72rem" }}>Correo General de Contacto</label>
+                <input
+                  type="email"
+                  placeholder="contacto@tunegocio.com"
+                  value={webCorreoGeneral}
+                  onChange={(e) => setWebCorreoGeneral(e.target.value)}
+                  className={styles.formInput}
+                  style={{ padding: "8px 10px", fontSize: "0.82rem" }}
+                />
+              </div>
+
+              <div className={styles.formGroup} style={{ margin: 0 }}>
+                <label className={styles.inputLabel} style={{ fontSize: "0.72rem" }}>Instagram</label>
+                <input
+                  type="text"
+                  placeholder="@tu_negocio o enlace"
+                  value={webInstagram}
+                  onChange={(e) => setWebInstagram(e.target.value)}
+                  className={styles.formInput}
+                  style={{ padding: "8px 10px", fontSize: "0.82rem" }}
+                />
+              </div>
+
+              <div className={styles.formGroup} style={{ margin: 0 }}>
+                <label className={styles.inputLabel} style={{ fontSize: "0.72rem" }}>Facebook</label>
+                <input
+                  type="text"
+                  placeholder="facebook.com/tu_negocio"
+                  value={webFacebook}
+                  onChange={(e) => setWebFacebook(e.target.value)}
+                  className={styles.formInput}
+                  style={{ padding: "8px 10px", fontSize: "0.82rem" }}
+                />
+              </div>
+
+              <div className={styles.formGroup} style={{ margin: 0, gridColumn: "span 2" }}>
+                <label className={styles.inputLabel} style={{ fontSize: "0.72rem" }}>TikTok</label>
+                <input
+                  type="text"
+                  placeholder="@tu_negocio o enlace"
+                  value={webTiktok}
+                  onChange={(e) => setWebTiktok(e.target.value)}
+                  className={styles.formInput}
+                  style={{ padding: "8px 10px", fontSize: "0.82rem" }}
+                />
+              </div>
+            </div>
+          </div>
+
+        </div>
+
+      </div>
+
+      {/* Card: SEO y Metadatos de la Web (Meta Título y Meta Descripción) */}
+      <div className="glass-panel" style={{ padding: "20px", borderRadius: "var(--radius-lg)" }}>
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "14px", flexWrap: "wrap", gap: "8px" }}>
+          <div>
+            <h4 className={styles.inputLabel} style={{ margin: 0, fontSize: "0.95rem", display: "flex", alignItems: "center", gap: "8px" }}>
+              <Globe size={18} style={{ color: "var(--primary)" }} /> SEO y Metadatos de la Landing Page
+            </h4>
+            <span style={{ fontSize: "0.72rem", color: "var(--text-muted)" }}>
+              Personaliza el título y la descripción que aparecerán en Google, pestañas del navegador y al compartir en redes sociales (WhatsApp, Facebook, Instagram).
+            </span>
+          </div>
+        </div>
+
+        <div style={{ display: "grid", gridTemplateColumns: "1.2fr 1fr", gap: "20px" }}>
+          {/* Inputs Column */}
+          <div style={{ display: "flex", flexDirection: "column", gap: "14px" }}>
+            <div className={styles.formGroup} style={{ margin: 0 }}>
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "4px" }}>
+                <label className={styles.inputLabel} style={{ fontSize: "0.76rem", margin: 0 }}>Meta Título (Pestaña / Buscadores)</label>
+                <span style={{ fontSize: "0.68rem", color: webMetaTitulo.length > 60 ? "var(--danger)" : "var(--text-muted)", fontWeight: 500 }}>
+                  {webMetaTitulo.length}/60 car.
+                </span>
+              </div>
+              <input
+                type="text"
+                placeholder="Ej. Pizzas San Juan | Las Mejores Pizzas Artesanales"
+                value={webMetaTitulo}
+                onChange={(e) => setWebMetaTitulo(e.target.value)}
+                className={styles.formInput}
+                style={{ padding: "9px 12px", fontSize: "0.85rem" }}
+                maxLength={70}
+              />
+              <span style={{ fontSize: "0.68rem", color: "var(--text-muted)", marginTop: "2px" }}>
+                Recomendado: entre 40 y 60 caracteres para una visualización completa en buscadores.
+              </span>
+            </div>
+
+            <div className={styles.formGroup} style={{ margin: 0 }}>
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "4px" }}>
+                <label className={styles.inputLabel} style={{ fontSize: "0.76rem", margin: 0 }}>Meta Descripción (Resumen en Buscadores y Redes)</label>
+                <span style={{ fontSize: "0.68rem", color: webMetaDescripcion.length > 160 ? "var(--danger)" : "var(--text-muted)", fontWeight: 500 }}>
+                  {webMetaDescripcion.length}/160 car.
+                </span>
+              </div>
+              <textarea
+                rows={3}
+                placeholder="Ej. Ordena tus pizzas y platillos favoritos en línea. Menú digital actualizado, promociones exclusivas y servicio de entrega a domicilio rápido."
+                value={webMetaDescripcion}
+                onChange={(e) => setWebMetaDescripcion(e.target.value)}
+                className={styles.formInput}
+                style={{ padding: "9px 12px", fontSize: "0.82rem", resize: "vertical" }}
+                maxLength={180}
+              />
+              <span style={{ fontSize: "0.68rem", color: "var(--text-muted)", marginTop: "2px" }}>
+                Recomendado: entre 120 y 160 caracteres para evitar que Google corte el resumen.
+              </span>
+            </div>
+          </div>
+
+          {/* Live Google Search Snippet Preview Column */}
+          <div style={{
+            background: "rgba(0, 0, 0, 0.02)",
+            border: "1px solid var(--border-color)",
+            borderRadius: "var(--radius-md)",
+            padding: "16px",
+            display: "flex",
+            flexDirection: "column",
+            justifyContent: "center",
+            gap: "8px"
+          }}>
+            <div style={{ fontSize: "0.68rem", textTransform: "uppercase", letterSpacing: "0.06em", color: "var(--text-muted)", fontWeight: 700 }}>
+              Previsualización en Google Search
+            </div>
+            <div style={{ background: "#ffffff", padding: "14px 16px", borderRadius: "8px", border: "1px solid #e2e8f0", boxShadow: "0 1px 3px rgba(0,0,0,0.04)" }}>
+              <div style={{ fontSize: "0.75rem", color: "#202124", display: "flex", alignItems: "center", gap: "6px", marginBottom: "4px" }}>
+                <span style={{ color: "#202124", fontWeight: 500 }}>reparto.mx</span>
+                <span style={{ color: "#5f6368" }}>› {targetCompanySlugOrId || "tienda"}</span>
+              </div>
+              <div style={{ fontSize: "1rem", color: "#1a0dab", fontWeight: 500, lineHeight: "1.3", textDecoration: "underline", cursor: "pointer", marginBottom: "4px" }}>
+                {webMetaTitulo.trim() || "Nombre de Tu Negocio | Menú y Pedidos Online"}
+              </div>
+              <div style={{ fontSize: "0.78rem", color: "#4d5156", lineHeight: "1.4" }}>
+                {webMetaDescripcion.trim() || "Pide en línea a domicilio o para recoger. Explora nuestro menú digital con precios actualizados y promociones exclusivas."}
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {/* Master Form Grid 2: Sucursales Habilitadas & Orden de Secciones */}
+      <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "24px" }}>
+        
+        {/* Card: Sucursales Habilitadas en la Web */}
+        <div className="glass-panel" style={{ padding: "20px", borderRadius: "var(--radius-lg)" }}>
+          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "14px", gap: "10px", flexWrap: "wrap" }}>
+            <div>
+              <h4 className={styles.inputLabel} style={{ margin: 0, fontSize: "0.95rem" }}>
+                Sucursales Habilitadas en Web ({webSucursalesActivas.length}/{targetBranchesList.length})
+              </h4>
+              <span style={{ fontSize: "0.7rem", color: "var(--text-muted)" }}>Selecciona las sucursales visibles en la tienda online</span>
+            </div>
+            {isBroker && brokerSelectedWebCompanyId && (
+              <button
+                type="button"
+                onClick={() => {
+                  const targetComp = superAdminCompanies.find(
+                    c => String(c.idEmpresa || "").toLowerCase() === String(brokerSelectedWebCompanyId).toLowerCase()
+                  );
+                  handleOpenCreateSucursalForCompany(
+                    brokerSelectedWebCompanyId,
+                    targetComp?.NombreEmpresa || targetComp?.Nombre_Empresa || "Cliente"
+                  );
+                }}
+                style={{
+                  padding: "6px 12px",
+                  background: "var(--primary)",
+                  color: "#ffffff",
+                  border: "none",
+                  borderRadius: "var(--radius-sm)",
+                  fontSize: "0.74rem",
+                  fontWeight: 700,
+                  cursor: "pointer",
+                  display: "inline-flex",
+                  alignItems: "center",
+                  gap: "5px"
+                }}
+              >
+                <Plus size={13} /> Subir Sucursal
+              </button>
+            )}
+          </div>
+
+          <div style={{ display: "flex", flexDirection: "column", gap: "10px", maxHeight: "280px", overflowY: "auto" }}>
+            {targetBranchesList.map((b) => {
+              const isActive = webSucursalesActivas.includes(b.id);
+              return (
+                <div
+                  key={b.id}
+                  onClick={() => handleToggleWebSucursal(b.id)}
+                  style={{
+                    display: "flex",
+                    alignItems: "center",
+                    justifyContent: "space-between",
+                    padding: "10px 14px",
+                    background: isActive ? "rgba(247, 52, 12, 0.05)" : "rgba(255, 255, 255, 0.02)",
+                    border: `1px solid ${isActive ? "rgba(247, 52, 12, 0.25)" : "var(--border-color)"}`,
+                    borderRadius: "var(--radius-md)",
+                    cursor: "pointer",
+                    transition: "all 0.15s ease"
+                  }}
+                >
+                  <div>
+                    <div style={{ fontSize: "0.85rem", fontWeight: 600, color: "var(--text-primary)" }}>{b.name}</div>
+                    <div style={{ fontSize: "0.72rem", color: "var(--text-muted)" }}>{b.address || "Sin dirección"}</div>
+                  </div>
+                  <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
+                    <span style={{
+                      fontSize: "0.7rem",
+                      fontWeight: 600,
+                      color: isActive ? "var(--primary)" : "var(--text-muted)"
+                    }}>
+                      {isActive ? "Visible en Web" : "Oculta"}
+                    </span>
+                    <div style={{
+                      width: "18px",
+                      height: "18px",
+                      borderRadius: "4px",
+                      border: `1px solid ${isActive ? "var(--primary)" : "var(--border-color)"}`,
+                      background: isActive ? "var(--primary)" : "transparent",
+                      display: "flex",
+                      alignItems: "center",
+                      justifyContent: "center",
+                      color: "#fff"
+                    }}>
+                      {isActive && <Check size={12} />}
+                    </div>
+                  </div>
+                </div>
+              );
+            })}
+            {targetBranchesList.length === 0 && (
+              <div style={{ textAlign: "center", padding: "20px", color: "var(--text-muted)", fontSize: "0.8rem" }}>
+                No hay sucursales registradas para esta empresa.
+              </div>
+            )}
+          </div>
+        </div>
+
+        {/* Card: Estructura y Orden de la Web */}
+        <div className="glass-panel" style={{ padding: "20px", borderRadius: "var(--radius-lg)" }}>
+          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "14px" }}>
+            <div>
+              <h4 className={styles.inputLabel} style={{ margin: 0, fontSize: "0.95rem" }}>
+                Estructura y Orden de Secciones (Landing)
+              </h4>
+              <span style={{ fontSize: "0.7rem", color: "var(--text-muted)" }}>Organiza la jerarquía de contenidos con Subir/Bajar</span>
+            </div>
+          </div>
+
+          <div style={{ display: "flex", flexDirection: "column", gap: "10px" }}>
+            {webOrdenWeb.map((secKey, idx) => {
+              const labelsMap: { [k: string]: { name: string; desc: string } } = {
+                hero: { name: "Portada y Presentación (Hero)", desc: "Logotipo, banner panorámico y llamado a la acción" },
+                sucursales: { name: "Nuestras Sucursales", desc: "Listado de sucursales activas, direcciones y teléfonos" },
+                productos: { name: "Catálogo y Menú Digital", desc: "Listado de productos con fotos, precios y categorías" },
+                galeria: { name: "Galería Fotográfica", desc: "Mosaico visual de platillos, local e instalaciones" },
+                contacto: { name: "Contacto y Redes Sociales", desc: "WhatsApp directo, email de info y links de redes" }
+              };
+              const info = labelsMap[secKey] || { name: secKey, desc: "Sección personalizada" };
+
+              return (
+                <div
+                  key={secKey}
+                  style={{
+                    display: "flex",
+                    alignItems: "center",
+                    justifyContent: "space-between",
+                    padding: "10px 14px",
+                    background: "rgba(255, 255, 255, 0.02)",
+                    border: "1px solid var(--border-color)",
+                    borderRadius: "var(--radius-md)"
+                  }}
+                >
+                  <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
+                    <span style={{
+                      width: "22px",
+                      height: "22px",
+                      borderRadius: "50%",
+                      background: "rgba(255,255,255,0.06)",
+                      border: "1px solid var(--border-color)",
+                      fontSize: "0.75rem",
+                      fontWeight: 700,
+                      color: "var(--text-secondary)",
+                      display: "inline-flex",
+                      alignItems: "center",
+                      justifyContent: "center"
+                    }}>
+                      {idx + 1}
+                    </span>
+                    <div>
+                      <div style={{ fontSize: "0.85rem", fontWeight: 600, color: "var(--text-primary)" }}>{info.name}</div>
+                      <div style={{ fontSize: "0.7rem", color: "var(--text-muted)" }}>{info.desc}</div>
+                    </div>
+                  </div>
+
+                  <div style={{ display: "flex", gap: "6px" }}>
+                    <button
+                      type="button"
+                      onClick={() => handleMoveWebSection(idx, "up")}
+                      disabled={idx === 0}
+                      title="Subir posición"
+                      style={{
+                        background: "rgba(255,255,255,0.05)",
+                        border: "1px solid var(--border-color)",
+                        color: idx === 0 ? "var(--text-muted)" : "var(--text-primary)",
+                        padding: "4px 8px",
+                        borderRadius: "var(--radius-sm)",
+                        cursor: idx === 0 ? "not-allowed" : "pointer"
+                      }}
+                    >
+                      <ArrowUp size={13} />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleMoveWebSection(idx, "down")}
+                      disabled={idx === webOrdenWeb.length - 1}
+                      title="Bajar posición"
+                      style={{
+                        background: "rgba(255,255,255,0.05)",
+                        border: "1px solid var(--border-color)",
+                        color: idx === webOrdenWeb.length - 1 ? "var(--text-muted)" : "var(--text-primary)",
+                        padding: "4px 8px",
+                        borderRadius: "var(--radius-sm)",
+                        cursor: idx === webOrdenWeb.length - 1 ? "not-allowed" : "pointer"
+                      }}
+                    >
+                      <ArrowDown size={13} />
+                    </button>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+
+      </div>
+
+      {/* Bottom Action Footer */}
+      <div style={{ display: "flex", justifyContent: "flex-end", marginTop: "10px" }}>
+        <button
+          type="button"
+          onClick={() => handleSaveWebCustomization()}
+          disabled={webIsSaving || webIsLoading}
+          className={styles.formBtn}
+          style={{ margin: 0, padding: "12px 32px", fontSize: "0.95rem", display: "flex", alignItems: "center", gap: "10px", width: "auto" }}
+        >
+          <Save size={18} /> {webIsSaving ? "Guardando Configuración..." : "Guardar Personalización"}
+        </button>
+      </div>
+
+    </div>
+  );
 
 
   return (
@@ -4855,6 +6954,30 @@ export default function Dashboard() {
                                 </select>
                               </div>
                             </div>
+
+                            {(order.status === "creada" || order.status === "en_preparacion" || order.status === "lista") && (
+                              <button
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  handleDispatchOrder(order);
+                                }}
+                                style={{
+                                  marginTop: "4px",
+                                  padding: "6px 10px",
+                                  background: "#F7340C",
+                                  color: "#ffffff",
+                                  border: "none",
+                                  borderRadius: "4px",
+                                  fontSize: "0.74rem",
+                                  fontWeight: 700,
+                                  cursor: "pointer",
+                                  width: "100%"
+                                }}
+                              >
+                                Establecer Pedido a Entrega (Enviar al Broker)
+                              </button>
+                            )}
                           </div>
                         </div>
                       );
@@ -4940,10 +7063,10 @@ export default function Dashboard() {
 
           {/* TAB 3.5: GESTIONAR ORDENES */}
           {activeTab === "orders" && (
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '16px', height: 'calc(100vh - var(--navbar-height) - 48px)' }}>
+            <div className={styles.posContainer}>
               
               {/* Outer Sub-tabs */}
-              <div style={{ display: 'flex', gap: '12px', borderBottom: '1px solid rgba(255,255,255,0.08)', paddingBottom: '10px', flexShrink: 0 }}>
+              <div style={{ display: 'flex', gap: '10px', borderBottom: '1px solid var(--border-color)', paddingBottom: '10px', flexShrink: 0, flexWrap: 'wrap' }}>
                 <button
                   type="button"
                   onClick={() => setOrdersSubTab("pos")}
@@ -4988,25 +7111,11 @@ export default function Dashboard() {
 
               {/* POS Sub-tab View */}
               {ordersSubTab === "pos" ? (
-                <div style={{
-                  display: 'grid',
-                  gridTemplateColumns: '1fr 380px',
-                  gap: '20px',
-                  flexGrow: 1,
-                  overflow: 'hidden',
-                  minHeight: 0
-                }}>
+                <div className={styles.posMainGrid}>
                   {/* Left Side: Product Selector & Checkout Tab Content */}
-                  <div className="glass-panel" style={{
-                    borderRadius: 'var(--radius-lg)',
-                    padding: '20px',
-                    display: 'flex',
-                    flexDirection: 'column',
-                    overflow: 'hidden',
-                    minHeight: 0
-                  }}>
+                  <div className={`glass-panel ${styles.posCatalogPanel}`}>
                     {/* Inner POS Sub-tabs */}
-                    <div style={{ display: 'flex', gap: '10px', marginBottom: '20px', borderBottom: '1px solid rgba(255,255,255,0.06)', paddingBottom: '10px', flexShrink: 0 }}>
+                    <div style={{ display: 'flex', gap: '8px', marginBottom: '16px', borderBottom: '1px solid var(--border-color)', paddingBottom: '10px', flexShrink: 0, flexWrap: 'wrap', alignItems: 'center' }}>
                       <button
                         type="button"
                         onClick={() => setPosSubTab("menu")}
@@ -5053,22 +7162,34 @@ export default function Dashboard() {
                       >
                         📦 Cerrar la venta
                       </button>
+                      {orderSelectedProducts.length > 0 && (
+                        <button
+                          type="button"
+                          className={styles.mobileCartJumpBtn}
+                          onClick={() => {
+                            const cartEl = document.getElementById("pos-mobile-cart-summary");
+                            if (cartEl) cartEl.scrollIntoView({ behavior: "smooth" });
+                          }}
+                        >
+                          🛒 ({orderSelectedProducts.reduce((s, p) => s + p.quantity, 0)}) • ${finalOrderTotal.toFixed(2)}
+                        </button>
+                      )}
                     </div>
 
                     {posSubTab === "menu" ? (
                       /* MENU TAB CONTENT */
                       <div style={{ display: 'flex', flexDirection: 'column', gap: '16px', flexGrow: 1, overflow: 'hidden', minHeight: 0 }}>
                         {/* Search and Category Filters Row */}
-                        <div style={{ display: 'flex', gap: '12px', alignItems: 'center', flexShrink: 0, flexWrap: 'wrap' }}>
+                        <div style={{ display: 'flex', gap: '10px', alignItems: 'center', flexShrink: 0, flexWrap: 'wrap' }}>
                           <input
                             type="text"
                             placeholder="Buscar platillo, bebida, snacks o categoría..."
                             className={styles.formInput}
-                            style={{ flexGrow: 1, margin: 0 }}
+                            style={{ flexGrow: 1, margin: 0, minWidth: '180px' }}
                             value={productSearchQuery}
                             onChange={(e) => setProductSearchQuery(e.target.value)}
                           />
-                          <div style={{ display: 'flex', gap: '6px' }}>
+                          <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
                             {["Todos", "Comida", "Bebidas", "Postres", "Otros"].map(cat => (
                               <button
                                 key={cat}
@@ -5244,15 +7365,17 @@ export default function Dashboard() {
                           </div>
                         </div>
 
-                        {/* 2. Dirección de Entrega (Mapbox Autocomplete) */}
-                        {orderTipoEntrega === "a_domicilio" ? (
-                          <div style={{ display: 'flex', flexDirection: 'column', gap: '14px', background: 'rgba(255,255,255,0.01)', border: '1px solid rgba(255,255,255,0.05)', padding: '16px', borderRadius: '8px' }}>
-                            <div className={styles.formGroup} style={{ position: 'relative' }}>
-                              <label className={styles.inputLabel}>Dirección de Entrega *</label>
+                        {/* 2. Configuración de Pedido Para Llevar / A Domicilio y Notificación al Broker */}
+                        {(orderTipoEntrega === "a_domicilio" || orderTipoEntrega === "para_llevar") ? (
+                          <div style={{ display: 'flex', flexDirection: 'column', gap: '14px', background: '#ffffff', border: '1px solid var(--border-color)', padding: '16px', borderRadius: '8px' }}>
+                            <div className={styles.formGroup} style={{ position: 'relative', margin: 0 }}>
+                              <label className={styles.inputLabel}>
+                                {orderTipoEntrega === "a_domicilio" ? "Dirección de Entrega *" : "Dirección o Referencia de Entrega (Para llevar)"}
+                              </label>
                               <input
                                 type="text"
-                                required
-                                placeholder="Escribe la dirección para buscar..."
+                                required={orderTipoEntrega === "a_domicilio"}
+                                placeholder={orderTipoEntrega === "a_domicilio" ? "Escribe la dirección para buscar..." : "Dirección de destino o referencia para el Broker / recolección..."}
                                 className={styles.formInput}
                                 value={orderAddress}
                                 onChange={(e) => setOrderAddress(e.target.value)}
@@ -5273,7 +7396,7 @@ export default function Dashboard() {
                                   background: 'var(--bg-card)',
                                   border: '1px solid var(--border-color)',
                                   borderRadius: 'var(--radius-md)',
-                                  boxShadow: '0 10px 25px rgba(0, 0, 0, 0.4)',
+                                  boxShadow: '0 4px 12px rgba(15, 23, 42, 0.1)',
                                   zIndex: 100,
                                   listStyle: 'none',
                                   padding: '4px 0',
@@ -5296,32 +7419,91 @@ export default function Dashboard() {
                                         fontSize: '0.8rem',
                                         color: 'var(--text-primary)',
                                         cursor: 'pointer',
-                                        borderBottom: idx < addressSuggestions.length - 1 ? '1px solid rgba(255,255,255,0.03)' : 'none',
+                                        borderBottom: idx < addressSuggestions.length - 1 ? '1px solid var(--border-color)' : 'none',
                                         transition: 'background 0.2s'
                                       }}
-                                      onMouseEnter={(e) => e.currentTarget.style.background = 'rgba(255,255,255,0.05)'}
-                                      onMouseLeave={(e) => e.currentTarget.style.background = ''}
                                     >
-                                      📍 {s.place_name}
+                                      {s.place_name}
                                     </li>
                                   ))}
                                 </ul>
                               )}
                             </div>
 
-                            <div className={styles.formGroup}>
-                              <label className={styles.inputLabel}>Asignar Repartidor</label>
-                              <select
-                                className={styles.formInput}
-                                value={orderRepartidorId}
-                                onChange={(e) => setOrderRepartidorId(e.target.value)}
-                                style={{ color: "var(--text-primary)" }}
-                              >
-                                <option value="">Sin Asignar (Despachar después)</option>
-                                {personnel.filter(p => p.role === "Repartidor").map(d => (
-                                  <option key={d.id} value={d.id}>{d.name}</option>
-                                ))}
-                              </select>
+                            {orderTipoEntrega === "a_domicilio" && (
+                              <div className={styles.formGroup} style={{ margin: 0 }}>
+                                <label className={styles.inputLabel}>Asignar Repartidor</label>
+                                <select
+                                  className={styles.formInput}
+                                  value={orderRepartidorId}
+                                  onChange={(e) => setOrderRepartidorId(e.target.value)}
+                                  style={{ color: "var(--text-primary)" }}
+                                >
+                                  <option value="">Sin Asignar (Coordinado por Broker)</option>
+                                  {personnel.filter(p => p.role === "Repartidor").map(d => (
+                                    <option key={d.id} value={d.id}>{d.name}</option>
+                                  ))}
+                                </select>
+                              </div>
+                            )}
+
+                            {/* Configuración de Notificación por Correo al Broker */}
+                            <div style={{
+                              borderTop: '1px solid var(--border-color)',
+                              paddingTop: '12px',
+                              display: 'flex',
+                              flexDirection: 'column',
+                              gap: '10px'
+                            }}>
+                              <label style={{
+                                display: 'flex',
+                                alignItems: 'center',
+                                justifyContent: 'space-between',
+                                gap: '8px',
+                                cursor: 'pointer',
+                                fontSize: '0.8rem',
+                                fontWeight: 700,
+                                color: '#0f172a'
+                              }}>
+                                <span>Notificar por correo al Broker afiliado</span>
+                                <input
+                                  type="checkbox"
+                                  checked={orderNotifyBroker}
+                                  onChange={(e) => setOrderNotifyBroker(e.target.checked)}
+                                  style={{ width: '16px', height: '16px', accentColor: '#F7340C', cursor: 'pointer' }}
+                                />
+                              </label>
+
+                              {orderNotifyBroker && (
+                                <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+                                  <div className={styles.formGroup} style={{ margin: 0 }}>
+                                    <label className={styles.inputLabel} style={{ fontSize: '0.72rem' }}>
+                                      Correo del Broker (Autodetectado del Broker ligado a tu empresa)
+                                    </label>
+                                    <input
+                                      type="text"
+                                      placeholder="correo@broker.com (Se enviará automáticamente al broker afiliado)"
+                                      className={styles.formInput}
+                                      value={orderBrokerEmail}
+                                      onChange={(e) => setOrderBrokerEmail(e.target.value)}
+                                      style={{ fontSize: '0.8rem' }}
+                                    />
+                                  </div>
+                                  <div className={styles.formGroup} style={{ margin: 0 }}>
+                                    <label className={styles.inputLabel} style={{ fontSize: '0.72rem' }}>
+                                      Indicaciones para el Broker (Opcional)
+                                    </label>
+                                    <input
+                                      type="text"
+                                      placeholder="Ej. Pedido listo en 15 min, cobrar en efectivo..."
+                                      className={styles.formInput}
+                                      value={orderBrokerNotes}
+                                      onChange={(e) => setOrderBrokerNotes(e.target.value)}
+                                      style={{ fontSize: '0.8rem' }}
+                                    />
+                                  </div>
+                                </div>
+                              )}
                             </div>
                           </div>
                         ) : null}
@@ -5351,20 +7533,37 @@ export default function Dashboard() {
                           </div>
                         </div>
 
-                        <div className={styles.formGroup}>
-                          <label className={styles.inputLabel}>Sucursal de Origen</label>
-                          <select
-                            required
-                            className={styles.formInput}
-                            value={orderBranchId}
-                            onChange={(e) => setOrderBranchId(e.target.value)}
-                            style={{ color: "var(--text-primary)" }}
-                          >
-                            <option value="" disabled>Selecciona la sucursal de origen...</option>
-                            {branches.map(b => (
-                              <option key={b.id} value={b.id}>{b.name}</option>
-                            ))}
-                          </select>
+                        <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "16px" }}>
+                          <div className={styles.formGroup}>
+                            <label className={styles.inputLabel}>Sucursal de Origen *</label>
+                            <select
+                              required
+                              className={styles.formInput}
+                              value={orderBranchId}
+                              onChange={(e) => setOrderBranchId(e.target.value)}
+                              style={{ color: "var(--text-primary)" }}
+                            >
+                              <option value="" disabled>Selecciona la sucursal de origen...</option>
+                              {branches.map(b => (
+                                <option key={b.id} value={b.id}>{b.name}</option>
+                              ))}
+                            </select>
+                          </div>
+
+                          <div className={styles.formGroup}>
+                            <label className={styles.inputLabel}>Método de Pago del Cliente *</label>
+                            <select
+                              required
+                              className={styles.formInput}
+                              value={orderMetodoPago}
+                              onChange={(e) => setOrderMetodoPago(e.target.value as 'efectivo' | 'tarjeta' | 'transferencia')}
+                              style={{ color: "var(--text-primary)" }}
+                            >
+                              <option value="efectivo">Efectivo</option>
+                              <option value="tarjeta">Tarjeta (Terminal)</option>
+                              <option value="transferencia">Transferencia</option>
+                            </select>
+                          </div>
                         </div>
 
                         {/* Map and Route Distance Details */}
@@ -5469,15 +7668,7 @@ export default function Dashboard() {
                   </div>
 
                   {/* Right Side: Cart / Resumen Sidebar Panel */}
-                  <div className="glass-panel" style={{
-                    borderRadius: 'var(--radius-lg)',
-                    padding: '20px',
-                    display: 'flex',
-                    flexDirection: 'column',
-                    overflow: 'hidden',
-                    height: '100%',
-                    minHeight: 0
-                  }}>
+                  <div id="pos-mobile-cart-summary" className={`glass-panel ${styles.posCartPanel}`}>
                     <div style={{ display: 'flex', justifySelf: 'stretch', justifyContent: 'space-between', alignItems: 'center', marginBottom: '14px', flexShrink: 0 }}>
                       <h3 className={styles.sectionTitle} style={{ margin: 0 }}>Resumen</h3>
                       {orderSelectedProducts.length > 0 && (
@@ -5511,9 +7702,9 @@ export default function Dashboard() {
                             justifyContent: 'space-between',
                             alignItems: 'center',
                             padding: '8px 12px',
-                            background: 'rgba(255,255,255,0.02)',
+                            background: '#f8fafc',
                             borderRadius: '8px',
-                            border: '1px solid rgba(255,255,255,0.04)',
+                            border: '1px solid var(--border-color)',
                             flexShrink: 0
                           }}>
                             <div>
@@ -5521,7 +7712,7 @@ export default function Dashboard() {
                               <div style={{ fontSize: '0.72rem', color: 'var(--success)', fontWeight: 'bold' }}>${p.price.toFixed(2)} c/u</div>
                             </div>
                             <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                              <div style={{ display: 'flex', alignItems: 'center', background: 'rgba(0,0,0,0.2)', borderRadius: '6px', border: '1px solid rgba(255,255,255,0.06)' }}>
+                              <div style={{ display: 'flex', alignItems: 'center', background: '#ffffff', borderRadius: '6px', border: '1px solid var(--border-color)' }}>
                                 <button
                                   type="button"
                                   onClick={() => {
@@ -5533,17 +7724,17 @@ export default function Dashboard() {
                                       return prev.filter(item => item.id !== p.id);
                                     });
                                   }}
-                                  style={{ background: 'none', border: 'none', color: 'white', padding: '4px 8px', cursor: 'pointer', fontSize: '0.8rem' }}
+                                  style={{ background: 'none', border: 'none', color: 'var(--text-primary)', padding: '4px 8px', cursor: 'pointer', fontSize: '0.8rem', fontWeight: 700 }}
                                 >
                                   -
                                 </button>
-                                <span style={{ fontSize: '0.8rem', fontWeight: 600, color: 'white', padding: '0 4px' }}>{p.quantity}</span>
+                                <span style={{ fontSize: '0.8rem', fontWeight: 700, color: 'var(--text-primary)', padding: '0 6px' }}>{p.quantity}</span>
                                 <button
                                   type="button"
                                   onClick={() => {
                                     setOrderSelectedProducts(prev => prev.map(item => item.id === p.id ? { ...item, quantity: item.quantity + 1 } : item));
                                   }}
-                                  style={{ background: 'none', border: 'none', color: 'white', padding: '4px 8px', cursor: 'pointer', fontSize: '0.8rem' }}
+                                  style={{ background: 'none', border: 'none', color: 'var(--text-primary)', padding: '4px 8px', cursor: 'pointer', fontSize: '0.8rem', fontWeight: 700 }}
                                 >
                                   +
                                 </button>
@@ -5567,7 +7758,7 @@ export default function Dashboard() {
                     </div>
 
                     {/* Cart Footer */}
-                    <div style={{ borderTop: '1px solid rgba(255,255,255,0.08)', paddingTop: '14px', marginTop: '14px', flexShrink: 0 }}>
+                    <div style={{ borderTop: '1px solid var(--border-color)', paddingTop: '14px', marginTop: '14px', flexShrink: 0 }}>
                       {orderTipoEntrega === "a_domicilio" && orderShippingCost > 0 && (
                         <>
                           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '0.85rem', color: 'var(--text-secondary)', marginBottom: '6px' }}>
@@ -5597,9 +7788,9 @@ export default function Dashboard() {
                           className={styles.formBtn}
                           style={{
                             width: '100%',
-                            background: orderSelectedProducts.length > 0 ? 'var(--primary)' : 'rgba(255,255,255,0.05)',
+                            background: orderSelectedProducts.length > 0 ? 'var(--primary)' : '#f1f5f9',
                             color: orderSelectedProducts.length > 0 ? 'white' : 'var(--text-muted)',
-                            opacity: orderSelectedProducts.length > 0 ? 1 : 0.5,
+                            opacity: orderSelectedProducts.length > 0 ? 1 : 0.6,
                             cursor: orderSelectedProducts.length > 0 ? 'pointer' : 'not-allowed'
                           }}
                         >
@@ -5610,7 +7801,7 @@ export default function Dashboard() {
                           type="button"
                           onClick={() => setPosSubTab("menu")}
                           className={styles.formBtn}
-                          style={{ width: '100%', background: 'rgba(255,255,255,0.05)', color: 'white', border: '1px solid rgba(255,255,255,0.1)' }}
+                          style={{ width: '100%', background: '#f8fafc', color: 'var(--text-primary)', border: '1px solid var(--border-color)' }}
                         >
                           VOLVER AL MENÚ
                         </button>
@@ -5620,14 +7811,7 @@ export default function Dashboard() {
                 </div>
               ) : (
                 /* MONITOR SUB-TAB VIEW (Live Orders list & Map tracking side-by-side) */
-                <div style={{
-                  display: 'grid',
-                  gridTemplateColumns: '1.2fr 1fr',
-                  gap: '20px',
-                  flexGrow: 1,
-                  overflow: 'hidden',
-                  minHeight: 0
-                }}>
+                <div className={styles.monitorMainGrid}>
                   {/* Orders List Table */}
                   <div className={`glass-panel ${styles.listPanel}`} style={{ borderRadius: 'var(--radius-lg)', height: '100%', margin: 0, padding: '20px', display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
                     <div className={styles.sectionHeader}>
@@ -6738,722 +8922,7 @@ export default function Dashboard() {
           )}
 
           {/* TAB: WEB CUSTOMIZATION (PERSONALIZACIÓN DE WEB) */}
-          {activeTab === "web-customization" && (
-            <div style={{ display: "flex", flexDirection: "column", gap: "24px" }}>
-              {/* Header Panel */}
-              <div className="glass-panel" style={{ padding: "24px", borderRadius: "var(--radius-lg)", display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "16px" }}>
-                <div>
-                  <h3 className={styles.sectionTitle} style={{ fontSize: "1.3rem", display: "flex", alignItems: "center", gap: "10px", margin: 0 }}>
-                    <Globe size={24} style={{ color: "var(--primary)" }} /> Personalización de Web y Landing Page
-                  </h3>
-                  <p style={{ fontSize: "0.82rem", color: "var(--text-muted)", marginTop: "4px", marginBottom: 0 }}>
-                    Configura la identidad de marca, logotipos, colores (RGB), secciones, sucursales y redes de tu sitio web único.
-                  </p>
-                </div>
-                <div style={{ display: "flex", gap: "12px", alignItems: "center" }}>
-                  <button
-                    type="button"
-                    onClick={() => handleSaveWebCustomization()}
-                    disabled={webIsSaving || webIsLoading}
-                    className={styles.formBtn}
-                    style={{ margin: 0, padding: "10px 24px", display: "flex", alignItems: "center", gap: "8px", width: "auto" }}
-                  >
-                    <Save size={16} /> {webIsSaving ? "Guardando..." : "Guardar Cambios"}
-                  </button>
-                </div>
-              </div>
-
-              {/* Status Alerts */}
-              {webError && (
-                <div style={{ color: "var(--danger)", fontSize: "0.85rem", padding: "14px 18px", background: "var(--danger-glow)", borderRadius: "var(--radius-md)", borderLeft: "4px solid var(--danger)" }}>
-                  {webError}
-                </div>
-              )}
-              {webMessage && (
-                <div style={{ color: "var(--success)", fontSize: "0.85rem", padding: "14px 18px", background: "var(--success-glow)", borderRadius: "var(--radius-md)", borderLeft: "4px solid var(--success)", fontWeight: 500 }}>
-                  {webMessage}
-                </div>
-              )}
-
-              {/* Master Form Grid 1: Visual Media & Colors */}
-              <div style={{ display: "grid", gridTemplateColumns: "1.1fr 1fr", gap: "24px" }}>
-                
-                {/* Left Column: Logo, Portada & Galería */}
-                <div style={{ display: "flex", flexDirection: "column", gap: "20px" }}>
-                  
-                  {/* Card: Logo de la Web */}
-                  <div className="glass-panel" style={{ padding: "20px", borderRadius: "var(--radius-lg)" }}>
-                    <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "12px" }}>
-                      <h4 className={styles.inputLabel} style={{ margin: 0, fontSize: "0.95rem" }}>Logotipo Oficial (Máx 250 MB)</h4>
-                      <span style={{ fontSize: "0.7rem", color: "var(--text-muted)" }}>Proporción cuadrada 1:1</span>
-                    </div>
-
-                    <div style={{
-                      border: "2px dashed var(--border-color)",
-                      borderRadius: "var(--radius-md)",
-                      padding: "16px",
-                      textAlign: "center",
-                      background: "rgba(0,0,0,0.02)",
-                      display: "flex",
-                      flexDirection: "column",
-                      alignItems: "center",
-                      justifyContent: "center",
-                      minHeight: "140px"
-                    }}>
-                      {webLogo ? (
-                        <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: "12px" }}>
-                          <img 
-                            src={webLogo} 
-                            alt="Logo Web" 
-                            style={{ width: "100px", height: "100px", borderRadius: "var(--radius-md)", objectFit: "cover", border: "1px solid var(--border-color)" }} 
-                          />
-                          <div style={{ display: "flex", gap: "10px" }}>
-                            <label style={{ cursor: "pointer", fontSize: "0.75rem", color: "var(--primary)", background: "var(--primary-glow)", border: "1px solid rgba(247, 52, 12, 0.2)", borderRadius: "var(--radius-sm)", padding: "4px 10px" }}>
-                              Cambiar Logo
-                              <input type="file" accept="image/*" onChange={handleWebLogoUpload} style={{ display: "none" }} disabled={webLogoUploading} />
-                            </label>
-                            <button
-                              type="button"
-                              onClick={() => setWebLogo("")}
-                              style={{ fontSize: "0.75rem", color: "var(--danger)", background: "rgba(239, 68, 68, 0.08)", border: "1px solid rgba(239, 68, 68, 0.2)", borderRadius: "var(--radius-sm)", padding: "4px 10px", cursor: "pointer" }}
-                            >
-                              Remover
-                            </button>
-                          </div>
-                        </div>
-                      ) : (
-                        <label style={{ cursor: "pointer", width: "100%", display: "flex", flexDirection: "column", alignItems: "center", gap: "8px" }}>
-                          <Upload size={28} style={{ color: "var(--text-muted)" }} />
-                          <span style={{ fontSize: "0.82rem", color: "var(--text-secondary)", fontWeight: 500 }}>
-                            {webLogoUploading ? "Subiendo al bucket..." : "Subir logo de la web"}
-                          </span>
-                          <span style={{ fontSize: "0.7rem", color: "var(--text-muted)" }}>
-                            Límite: hasta 250 MB. PNG, JPG, SVG o WEBP.
-                          </span>
-                          <input type="file" accept="image/*" onChange={handleWebLogoUpload} style={{ display: "none" }} disabled={webLogoUploading} />
-                        </label>
-                      )}
-                    </div>
-                  </div>
-
-                  {/* Card: Portada / Banner */}
-                  <div className="glass-panel" style={{ padding: "20px", borderRadius: "var(--radius-lg)" }}>
-                    <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "12px" }}>
-                      <h4 className={styles.inputLabel} style={{ margin: 0, fontSize: "0.95rem" }}>Portada / Banner Principal (Máx 350 MB)</h4>
-                      <span style={{ fontSize: "0.7rem", color: "var(--text-muted)" }}>Panorámica 16:9 / 21:9</span>
-                    </div>
-
-                    <div style={{
-                      border: "2px dashed var(--border-color)",
-                      borderRadius: "var(--radius-md)",
-                      padding: "16px",
-                      textAlign: "center",
-                      background: "rgba(0,0,0,0.02)",
-                      display: "flex",
-                      flexDirection: "column",
-                      alignItems: "center",
-                      justifyContent: "center",
-                      minHeight: "150px"
-                    }}>
-                      {webPortada ? (
-                        <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: "12px", width: "100%" }}>
-                          <img 
-                            src={webPortada} 
-                            alt="Portada Web" 
-                            style={{ width: "100%", height: "130px", borderRadius: "var(--radius-md)", objectFit: "cover", border: "1px solid var(--border-color)" }} 
-                          />
-                          <div style={{ display: "flex", gap: "10px" }}>
-                            <label style={{ cursor: "pointer", fontSize: "0.75rem", color: "var(--primary)", background: "var(--primary-glow)", border: "1px solid rgba(247, 52, 12, 0.2)", borderRadius: "var(--radius-sm)", padding: "4px 10px" }}>
-                              Cambiar Portada
-                              <input type="file" accept="image/*" onChange={handleWebPortadaUpload} style={{ display: "none" }} disabled={webPortadaUploading} />
-                            </label>
-                            <button
-                              type="button"
-                              onClick={() => setWebPortada("")}
-                              style={{ fontSize: "0.75rem", color: "var(--danger)", background: "rgba(239, 68, 68, 0.08)", border: "1px solid rgba(239, 68, 68, 0.2)", borderRadius: "var(--radius-sm)", padding: "4px 10px", cursor: "pointer" }}
-                            >
-                              Remover
-                            </button>
-                          </div>
-                        </div>
-                      ) : (
-                        <label style={{ cursor: "pointer", width: "100%", display: "flex", flexDirection: "column", alignItems: "center", gap: "8px" }}>
-                          <Camera size={28} style={{ color: "var(--text-muted)" }} />
-                          <span style={{ fontSize: "0.82rem", color: "var(--text-secondary)", fontWeight: 500 }}>
-                            {webPortadaUploading ? "Subiendo portada al bucket..." : "Subir imagen de portada / banner"}
-                          </span>
-                          <span style={{ fontSize: "0.7rem", color: "var(--text-muted)" }}>
-                            Límite: hasta 350 MB. Formato horizontal recomendado.
-                          </span>
-                          <input type="file" accept="image/*" onChange={handleWebPortadaUpload} style={{ display: "none" }} disabled={webPortadaUploading} />
-                        </label>
-                      )}
-                    </div>
-                  </div>
-
-                  {/* Card: Galería de Fotos */}
-                  <div className="glass-panel" style={{ padding: "20px", borderRadius: "var(--radius-lg)" }}>
-                    <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "12px", flexWrap: "wrap", gap: "8px" }}>
-                      <div>
-                        <h4 className={styles.inputLabel} style={{ margin: 0, fontSize: "0.95rem" }}>Galería de Fotos ({webGaleria.length})</h4>
-                        <span style={{ fontSize: "0.7rem", color: "var(--text-muted)" }}>Máximo 350 MB por imagen</span>
-                      </div>
-                      <label style={{
-                        background: "var(--primary-glow)",
-                        border: "1px solid rgba(247, 52, 12, 0.2)",
-                        color: "var(--primary)",
-                        padding: "4px 10px",
-                        borderRadius: "var(--radius-sm)",
-                        fontSize: "0.72rem",
-                        fontWeight: 600,
-                        cursor: "pointer",
-                        display: "flex",
-                        alignItems: "center",
-                        gap: "4px"
-                      }}>
-                        <Plus size={12} /> {webGaleriaUploading ? "Subiendo..." : "Agregar Fotos"}
-                        <input type="file" accept="image/*" multiple onChange={handleWebGaleriaUpload} style={{ display: "none" }} disabled={webGaleriaUploading} />
-                      </label>
-                    </div>
-
-                    {webGaleria.length > 0 ? (
-                      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(80px, 1fr))", gap: "10px", maxHeight: "260px", overflowY: "auto", padding: "4px" }}>
-                        {webGaleria.map((photoUrl, idx) => (
-                          <div key={idx} style={{ position: "relative", width: "100%", height: "80px", borderRadius: "var(--radius-sm)", overflow: "hidden", border: "1px solid var(--border-color)" }}>
-                            <img src={photoUrl} alt={`Foto ${idx + 1}`} style={{ width: "100%", height: "100%", objectFit: "cover" }} />
-                            <button
-                              type="button"
-                              onClick={() => handleRemoveWebGaleriaPhoto(idx)}
-                              title="Eliminar foto"
-                              style={{
-                                position: "absolute",
-                                top: "4px",
-                                right: "4px",
-                                background: "rgba(0,0,0,0.65)",
-                                color: "#ef4444",
-                                border: "none",
-                                borderRadius: "50%",
-                                width: "22px",
-                                height: "22px",
-                                display: "flex",
-                                alignItems: "center",
-                                justifyContent: "center",
-                                cursor: "pointer"
-                              }}
-                            >
-                              <Trash2 size={12} />
-                            </button>
-                          </div>
-                        ))}
-                      </div>
-                    ) : (
-                      <div style={{ textAlign: "center", padding: "20px", color: "var(--text-muted)", fontSize: "0.78rem", border: "1px dashed var(--border-color)", borderRadius: "var(--radius-md)" }}>
-                        No hay fotografías en la galería aún. Haz clic en "Agregar Fotos" para mostrar tus productos o instalaciones.
-                      </div>
-                    )}
-                  </div>
-
-                </div>
-
-                {/* Right Column: Colors, Live Preview & Contact */}
-                <div style={{ display: "flex", flexDirection: "column", gap: "20px" }}>
-                  
-                  {/* Card: Paleta de Colores RGB/HEX */}
-                  <div className="glass-panel" style={{ padding: "20px", borderRadius: "var(--radius-lg)" }}>
-                    <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "14px" }}>
-                      <div>
-                        <h4 className={styles.inputLabel} style={{ margin: 0, fontSize: "0.95rem", display: "flex", alignItems: "center", gap: "8px" }}>
-                          <Palette size={16} style={{ color: "var(--primary)" }} /> Paleta de Colores (RGB / HEX)
-                        </h4>
-                        <span style={{ fontSize: "0.7rem", color: "var(--text-muted)" }}>Personaliza los tonos de fondo, títulos y texto</span>
-                      </div>
-                    </div>
-
-                    <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: "12px", marginBottom: "16px" }}>
-                      {/* Color de Fondo */}
-                      <div className={styles.formGroup} style={{ margin: 0 }}>
-                        <label style={{ fontSize: "0.72rem", color: "var(--text-secondary)", fontWeight: 600, marginBottom: "6px", display: "block" }}>
-                          Color de Fondo
-                        </label>
-                        <div style={{ display: "flex", gap: "6px", alignItems: "center" }}>
-                          <input 
-                            type="color" 
-                            value={webColorFondo} 
-                            onChange={(e) => setWebColorFondo(e.target.value)}
-                            style={{ width: "36px", height: "36px", borderRadius: "var(--radius-sm)", border: "1px solid var(--border-color)", cursor: "pointer", padding: "2px", background: "none" }}
-                          />
-                          <input 
-                            type="text" 
-                            value={webColorFondo} 
-                            onChange={(e) => setWebColorFondo(e.target.value)}
-                            className={styles.formInput}
-                            style={{ padding: "6px 8px", fontSize: "0.8rem", fontFamily: "var(--font-mono)" }}
-                          />
-                        </div>
-                      </div>
-
-                      {/* Color de Títulos */}
-                      <div className={styles.formGroup} style={{ margin: 0 }}>
-                        <label style={{ fontSize: "0.72rem", color: "var(--text-secondary)", fontWeight: 600, marginBottom: "6px", display: "block" }}>
-                          Color de Títulos
-                        </label>
-                        <div style={{ display: "flex", gap: "6px", alignItems: "center" }}>
-                          <input 
-                            type="color" 
-                            value={webColorTitulos} 
-                            onChange={(e) => setWebColorTitulos(e.target.value)}
-                            style={{ width: "36px", height: "36px", borderRadius: "var(--radius-sm)", border: "1px solid var(--border-color)", cursor: "pointer", padding: "2px", background: "none" }}
-                          />
-                          <input 
-                            type="text" 
-                            value={webColorTitulos} 
-                            onChange={(e) => setWebColorTitulos(e.target.value)}
-                            className={styles.formInput}
-                            style={{ padding: "6px 8px", fontSize: "0.8rem", fontFamily: "var(--font-mono)" }}
-                          />
-                        </div>
-                      </div>
-
-                      {/* Color de Texto */}
-                      <div className={styles.formGroup} style={{ margin: 0 }}>
-                        <label style={{ fontSize: "0.72rem", color: "var(--text-secondary)", fontWeight: 600, marginBottom: "6px", display: "block" }}>
-                          Color de Texto
-                        </label>
-                        <div style={{ display: "flex", gap: "6px", alignItems: "center" }}>
-                          <input 
-                            type="color" 
-                            value={webColorTexto} 
-                            onChange={(e) => setWebColorTexto(e.target.value)}
-                            style={{ width: "36px", height: "36px", borderRadius: "var(--radius-sm)", border: "1px solid var(--border-color)", cursor: "pointer", padding: "2px", background: "none" }}
-                          />
-                          <input 
-                            type="text" 
-                            value={webColorTexto} 
-                            onChange={(e) => setWebColorTexto(e.target.value)}
-                            className={styles.formInput}
-                            style={{ padding: "6px 8px", fontSize: "0.8rem", fontFamily: "var(--font-mono)" }}
-                          />
-                        </div>
-                      </div>
-                    </div>
-
-                    {/* Presets rápidos */}
-                    <div style={{ display: "flex", gap: "8px", alignItems: "center", marginBottom: "16px", flexWrap: "wrap" }}>
-                      <span style={{ fontSize: "0.7rem", color: "var(--text-muted)" }}>Presets rápidos:</span>
-                      <button
-                        type="button"
-                        onClick={() => { setWebColorFondo("#ffffff"); setWebColorTitulos("#F7340C"); setWebColorTexto("#0f172a"); }}
-                        style={{ fontSize: "0.68rem", padding: "3px 8px", borderRadius: "var(--radius-sm)", border: "1px solid var(--border-color)", background: "rgba(255,255,255,0.03)", color: "var(--text-secondary)", cursor: "pointer" }}
-                      >
-                        Blanco / Rojo Oficial
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => { setWebColorFondo("#0f172a"); setWebColorTitulos("#F7340C"); setWebColorTexto("#f8fafc"); }}
-                        style={{ fontSize: "0.68rem", padding: "3px 8px", borderRadius: "var(--radius-sm)", border: "1px solid var(--border-color)", background: "rgba(255,255,255,0.03)", color: "var(--text-secondary)", cursor: "pointer" }}
-                      >
-                        Oscuro Elegante
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => { setWebColorFondo("#ffffff"); setWebColorTitulos("#0f172a"); setWebColorTexto("#334155"); }}
-                        style={{ fontSize: "0.68rem", padding: "3px 8px", borderRadius: "var(--radius-sm)", border: "1px solid var(--border-color)", background: "rgba(255,255,255,0.03)", color: "var(--text-secondary)", cursor: "pointer" }}
-                      >
-                        Negro Clásico
-                      </button>
-                    </div>
-
-                    {/* Live Preview Widget */}
-                    <div style={{
-                      backgroundColor: webColorFondo,
-                      border: "1px solid var(--border-color)",
-                      borderRadius: "var(--radius-md)",
-                      padding: "16px",
-                      transition: "all 0.2s ease"
-                    }}>
-                      <div style={{ fontSize: "0.7rem", fontWeight: 700, textTransform: "uppercase", letterSpacing: "0.05em", color: webColorTitulos, marginBottom: "4px" }}>
-                        Previsualización en Vivo de la Web
-                      </div>
-                      <h3 style={{ margin: "0 0 6px 0", fontSize: "1.1rem", fontWeight: 700, color: webColorTitulos }}>
-                        Bienvenido a Nuestro Menú Digital
-                      </h3>
-                      <p style={{ margin: "0 0 12px 0", fontSize: "0.8rem", color: webColorTexto, lineHeight: "1.4" }}>
-                        Pide tus alimentos y productos favoritos directamente a domicilio o con recogida en sucursal.
-                      </p>
-                      <div style={{ display: "flex", gap: "8px" }}>
-                        <div style={{
-                          background: webColorTitulos,
-                          color: webColorFondo,
-                          padding: "6px 14px",
-                          borderRadius: "var(--radius-sm)",
-                          fontSize: "0.75rem",
-                          fontWeight: 600,
-                          display: "inline-block"
-                        }}>
-                          Ver Productos
-                        </div>
-                        <div style={{
-                          background: "transparent",
-                          color: webColorTitulos,
-                          border: `1px solid ${webColorTitulos}`,
-                          padding: "6px 14px",
-                          borderRadius: "var(--radius-sm)",
-                          fontSize: "0.75rem",
-                          fontWeight: 600,
-                          display: "inline-block"
-                        }}>
-                          Nuestras Sucursales
-                        </div>
-                      </div>
-                    </div>
-                  </div>
-
-                  {/* Card: Canales de Contacto y Redes Sociales */}
-                  <div className="glass-panel" style={{ padding: "20px", borderRadius: "var(--radius-lg)" }}>
-                    <h4 className={styles.inputLabel} style={{ marginBottom: "14px", fontSize: "0.95rem" }}>
-                      Contacto y Redes Sociales
-                    </h4>
-
-                    <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "12px" }}>
-                      <div className={styles.formGroup} style={{ margin: 0 }}>
-                        <label className={styles.inputLabel} style={{ fontSize: "0.72rem" }}>WhatsApp Oficial de Pedidos</label>
-                        <input
-                          type="tel"
-                          placeholder="Ej. 5512345678"
-                          value={webNumeroWhatsapp}
-                          onChange={(e) => setWebNumeroWhatsapp(e.target.value)}
-                          className={styles.formInput}
-                          style={{ padding: "8px 10px", fontSize: "0.82rem" }}
-                        />
-                      </div>
-
-                      <div className={styles.formGroup} style={{ margin: 0 }}>
-                        <label className={styles.inputLabel} style={{ fontSize: "0.72rem" }}>Correo General de Contacto</label>
-                        <input
-                          type="email"
-                          placeholder="contacto@tunegocio.com"
-                          value={webCorreoGeneral}
-                          onChange={(e) => setWebCorreoGeneral(e.target.value)}
-                          className={styles.formInput}
-                          style={{ padding: "8px 10px", fontSize: "0.82rem" }}
-                        />
-                      </div>
-
-                      <div className={styles.formGroup} style={{ margin: 0 }}>
-                        <label className={styles.inputLabel} style={{ fontSize: "0.72rem" }}>Instagram</label>
-                        <input
-                          type="text"
-                          placeholder="@tu_negocio o enlace"
-                          value={webInstagram}
-                          onChange={(e) => setWebInstagram(e.target.value)}
-                          className={styles.formInput}
-                          style={{ padding: "8px 10px", fontSize: "0.82rem" }}
-                        />
-                      </div>
-
-                      <div className={styles.formGroup} style={{ margin: 0 }}>
-                        <label className={styles.inputLabel} style={{ fontSize: "0.72rem" }}>Facebook</label>
-                        <input
-                          type="text"
-                          placeholder="facebook.com/tu_negocio"
-                          value={webFacebook}
-                          onChange={(e) => setWebFacebook(e.target.value)}
-                          className={styles.formInput}
-                          style={{ padding: "8px 10px", fontSize: "0.82rem" }}
-                        />
-                      </div>
-
-                      <div className={styles.formGroup} style={{ margin: 0, gridColumn: "span 2" }}>
-                        <label className={styles.inputLabel} style={{ fontSize: "0.72rem" }}>TikTok</label>
-                        <input
-                          type="text"
-                          placeholder="@tu_negocio o enlace"
-                          value={webTiktok}
-                          onChange={(e) => setWebTiktok(e.target.value)}
-                          className={styles.formInput}
-                          style={{ padding: "8px 10px", fontSize: "0.82rem" }}
-                        />
-                      </div>
-                    </div>
-                  </div>
-
-                </div>
-
-              </div>
-
-              {/* Card: SEO y Metadatos de la Web (Meta Título y Meta Descripción) */}
-              <div className="glass-panel" style={{ padding: "20px", borderRadius: "var(--radius-lg)" }}>
-                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "14px", flexWrap: "wrap", gap: "8px" }}>
-                  <div>
-                    <h4 className={styles.inputLabel} style={{ margin: 0, fontSize: "0.95rem", display: "flex", alignItems: "center", gap: "8px" }}>
-                      <Globe size={18} style={{ color: "var(--primary)" }} /> SEO y Metadatos de la Landing Page
-                    </h4>
-                    <span style={{ fontSize: "0.72rem", color: "var(--text-muted)" }}>
-                      Personaliza el título y la descripción que aparecerán en Google, pestañas del navegador y al compartir en redes sociales (WhatsApp, Facebook, Instagram).
-                    </span>
-                  </div>
-                </div>
-
-                <div style={{ display: "grid", gridTemplateColumns: "1.2fr 1fr", gap: "20px" }}>
-                  {/* Inputs Column */}
-                  <div style={{ display: "flex", flexDirection: "column", gap: "14px" }}>
-                    <div className={styles.formGroup} style={{ margin: 0 }}>
-                      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "4px" }}>
-                        <label className={styles.inputLabel} style={{ fontSize: "0.76rem", margin: 0 }}>Meta Título (Pestaña / Buscadores)</label>
-                        <span style={{ fontSize: "0.68rem", color: webMetaTitulo.length > 60 ? "var(--danger)" : "var(--text-muted)", fontWeight: 500 }}>
-                          {webMetaTitulo.length}/60 car.
-                        </span>
-                      </div>
-                      <input
-                        type="text"
-                        placeholder="Ej. Pizzas San Juan | Las Mejores Pizzas Artesanales"
-                        value={webMetaTitulo}
-                        onChange={(e) => setWebMetaTitulo(e.target.value)}
-                        className={styles.formInput}
-                        style={{ padding: "9px 12px", fontSize: "0.85rem" }}
-                        maxLength={70}
-                      />
-                      <span style={{ fontSize: "0.68rem", color: "var(--text-muted)", marginTop: "2px" }}>
-                        Recomendado: entre 40 y 60 caracteres para una visualización completa en buscadores.
-                      </span>
-                    </div>
-
-                    <div className={styles.formGroup} style={{ margin: 0 }}>
-                      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "4px" }}>
-                        <label className={styles.inputLabel} style={{ fontSize: "0.76rem", margin: 0 }}>Meta Descripción (Resumen en Buscadores y Redes)</label>
-                        <span style={{ fontSize: "0.68rem", color: webMetaDescripcion.length > 160 ? "var(--danger)" : "var(--text-muted)", fontWeight: 500 }}>
-                          {webMetaDescripcion.length}/160 car.
-                        </span>
-                      </div>
-                      <textarea
-                        rows={3}
-                        placeholder="Ej. Ordena tus pizzas y platillos favoritos en línea. Menú digital actualizado, promociones exclusivas y servicio de entrega a domicilio rápido."
-                        value={webMetaDescripcion}
-                        onChange={(e) => setWebMetaDescripcion(e.target.value)}
-                        className={styles.formInput}
-                        style={{ padding: "9px 12px", fontSize: "0.82rem", resize: "vertical" }}
-                        maxLength={180}
-                      />
-                      <span style={{ fontSize: "0.68rem", color: "var(--text-muted)", marginTop: "2px" }}>
-                        Recomendado: entre 120 y 160 caracteres para evitar que Google corte el resumen.
-                      </span>
-                    </div>
-                  </div>
-
-                  {/* Live Google Search Snippet Preview Column */}
-                  <div style={{
-                    background: "rgba(0, 0, 0, 0.02)",
-                    border: "1px solid var(--border-color)",
-                    borderRadius: "var(--radius-md)",
-                    padding: "16px",
-                    display: "flex",
-                    flexDirection: "column",
-                    justifyContent: "center",
-                    gap: "8px"
-                  }}>
-                    <div style={{ fontSize: "0.68rem", textTransform: "uppercase", letterSpacing: "0.06em", color: "var(--text-muted)", fontWeight: 700 }}>
-                      Previsualización en Google Search
-                    </div>
-                    <div style={{ background: "#ffffff", padding: "14px 16px", borderRadius: "8px", border: "1px solid #e2e8f0", boxShadow: "0 1px 3px rgba(0,0,0,0.04)" }}>
-                      <div style={{ fontSize: "0.75rem", color: "#202124", display: "flex", alignItems: "center", gap: "6px", marginBottom: "4px" }}>
-                        <span style={{ color: "#202124", fontWeight: 500 }}>reparto.mx</span>
-                        <span style={{ color: "#5f6368" }}>› {currentCompanyId || "tienda"}</span>
-                      </div>
-                      <div style={{ fontSize: "1rem", color: "#1a0dab", fontWeight: 500, lineHeight: "1.3", textDecoration: "underline", cursor: "pointer", marginBottom: "4px" }}>
-                        {webMetaTitulo.trim() || "Nombre de Tu Negocio | Menú y Pedidos Online"}
-                      </div>
-                      <div style={{ fontSize: "0.78rem", color: "#4d5156", lineHeight: "1.4" }}>
-                        {webMetaDescripcion.trim() || "Pide en línea a domicilio o para recoger. Explora nuestro menú digital con precios actualizados y promociones exclusivas."}
-                      </div>
-                    </div>
-                  </div>
-                </div>
-              </div>
-
-              {/* Master Form Grid 2: Sucursales Habilitadas & Orden de Secciones */}
-              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "24px" }}>
-                
-                {/* Card: Sucursales Habilitadas en la Web */}
-                <div className="glass-panel" style={{ padding: "20px", borderRadius: "var(--radius-lg)" }}>
-                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "14px" }}>
-                    <div>
-                      <h4 className={styles.inputLabel} style={{ margin: 0, fontSize: "0.95rem" }}>
-                        Sucursales Habilitadas en Web ({webSucursalesActivas.length}/{branches.length})
-                      </h4>
-                      <span style={{ fontSize: "0.7rem", color: "var(--text-muted)" }}>Selecciona las sucursales visibles en la tienda online</span>
-                    </div>
-                  </div>
-
-                  <div style={{ display: "flex", flexDirection: "column", gap: "10px", maxHeight: "280px", overflowY: "auto" }}>
-                    {branches.map((b) => {
-                      const isActive = webSucursalesActivas.includes(b.id);
-                      return (
-                        <div
-                          key={b.id}
-                          onClick={() => handleToggleWebSucursal(b.id)}
-                          style={{
-                            display: "flex",
-                            alignItems: "center",
-                            justifyContent: "space-between",
-                            padding: "10px 14px",
-                            background: isActive ? "rgba(247, 52, 12, 0.05)" : "rgba(255, 255, 255, 0.02)",
-                            border: `1px solid ${isActive ? "rgba(247, 52, 12, 0.25)" : "var(--border-color)"}`,
-                            borderRadius: "var(--radius-md)",
-                            cursor: "pointer",
-                            transition: "all 0.15s ease"
-                          }}
-                        >
-                          <div>
-                            <div style={{ fontSize: "0.85rem", fontWeight: 600, color: "var(--text-primary)" }}>{b.name}</div>
-                            <div style={{ fontSize: "0.72rem", color: "var(--text-muted)" }}>{b.address || "Sin dirección"}</div>
-                          </div>
-                          <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
-                            <span style={{
-                              fontSize: "0.7rem",
-                              fontWeight: 600,
-                              color: isActive ? "var(--primary)" : "var(--text-muted)"
-                            }}>
-                              {isActive ? "Visible en Web" : "Oculta"}
-                            </span>
-                            <div style={{
-                              width: "18px",
-                              height: "18px",
-                              borderRadius: "4px",
-                              border: `1px solid ${isActive ? "var(--primary)" : "var(--border-color)"}`,
-                              background: isActive ? "var(--primary)" : "transparent",
-                              display: "flex",
-                              alignItems: "center",
-                              justifyContent: "center",
-                              color: "#fff"
-                            }}>
-                              {isActive && <Check size={12} />}
-                            </div>
-                          </div>
-                        </div>
-                      );
-                    })}
-                    {branches.length === 0 && (
-                      <div style={{ textAlign: "center", padding: "20px", color: "var(--text-muted)", fontSize: "0.8rem" }}>
-                        No hay sucursales registradas para esta empresa.
-                      </div>
-                    )}
-                  </div>
-                </div>
-
-                {/* Card: Estructura y Orden de la Web */}
-                <div className="glass-panel" style={{ padding: "20px", borderRadius: "var(--radius-lg)" }}>
-                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "14px" }}>
-                    <div>
-                      <h4 className={styles.inputLabel} style={{ margin: 0, fontSize: "0.95rem" }}>
-                        Estructura y Orden de Secciones (Landing)
-                      </h4>
-                      <span style={{ fontSize: "0.7rem", color: "var(--text-muted)" }}>Organiza la jerarquía de contenidos con Subir/Bajar</span>
-                    </div>
-                  </div>
-
-                  <div style={{ display: "flex", flexDirection: "column", gap: "10px" }}>
-                    {webOrdenWeb.map((secKey, idx) => {
-                      const labelsMap: { [k: string]: { name: string; desc: string } } = {
-                        hero: { name: "Portada y Presentación (Hero)", desc: "Logotipo, banner panorámico y llamado a la acción" },
-                        sucursales: { name: "Nuestras Sucursales", desc: "Listado de sucursales activas, direcciones y teléfonos" },
-                        productos: { name: "Catálogo y Menú Digital", desc: "Listado de productos con fotos, precios y categorías" },
-                        galeria: { name: "Galería Fotográfica", desc: "Mosaico visual de platillos, local e instalaciones" },
-                        contacto: { name: "Contacto y Redes Sociales", desc: "WhatsApp directo, email de info y links de redes" }
-                      };
-                      const info = labelsMap[secKey] || { name: secKey, desc: "Sección personalizada" };
-
-                      return (
-                        <div
-                          key={secKey}
-                          style={{
-                            display: "flex",
-                            alignItems: "center",
-                            justifyContent: "space-between",
-                            padding: "10px 14px",
-                            background: "rgba(255, 255, 255, 0.02)",
-                            border: "1px solid var(--border-color)",
-                            borderRadius: "var(--radius-md)"
-                          }}
-                        >
-                          <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
-                            <span style={{
-                              width: "22px",
-                              height: "22px",
-                              borderRadius: "50%",
-                              background: "rgba(255,255,255,0.06)",
-                              border: "1px solid var(--border-color)",
-                              fontSize: "0.75rem",
-                              fontWeight: 700,
-                              color: "var(--text-secondary)",
-                              display: "inline-flex",
-                              alignItems: "center",
-                              justifyContent: "center"
-                            }}>
-                              {idx + 1}
-                            </span>
-                            <div>
-                              <div style={{ fontSize: "0.85rem", fontWeight: 600, color: "var(--text-primary)" }}>{info.name}</div>
-                              <div style={{ fontSize: "0.7rem", color: "var(--text-muted)" }}>{info.desc}</div>
-                            </div>
-                          </div>
-
-                          <div style={{ display: "flex", gap: "6px" }}>
-                            <button
-                              type="button"
-                              onClick={() => handleMoveWebSection(idx, "up")}
-                              disabled={idx === 0}
-                              title="Subir posición"
-                              style={{
-                                background: "rgba(255,255,255,0.05)",
-                                border: "1px solid var(--border-color)",
-                                color: idx === 0 ? "var(--text-muted)" : "var(--text-primary)",
-                                padding: "4px 8px",
-                                borderRadius: "var(--radius-sm)",
-                                cursor: idx === 0 ? "not-allowed" : "pointer"
-                              }}
-                            >
-                              <ArrowUp size={13} />
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => handleMoveWebSection(idx, "down")}
-                              disabled={idx === webOrdenWeb.length - 1}
-                              title="Bajar posición"
-                              style={{
-                                background: "rgba(255,255,255,0.05)",
-                                border: "1px solid var(--border-color)",
-                                color: idx === webOrdenWeb.length - 1 ? "var(--text-muted)" : "var(--text-primary)",
-                                padding: "4px 8px",
-                                borderRadius: "var(--radius-sm)",
-                                cursor: idx === webOrdenWeb.length - 1 ? "not-allowed" : "pointer"
-                              }}
-                            >
-                              <ArrowDown size={13} />
-                            </button>
-                          </div>
-                        </div>
-                      );
-                    })}
-                  </div>
-                </div>
-
-              </div>
-
-              {/* Bottom Action Footer */}
-              <div style={{ display: "flex", justifyContent: "flex-end", marginTop: "10px" }}>
-                <button
-                  type="button"
-                  onClick={() => handleSaveWebCustomization()}
-                  disabled={webIsSaving || webIsLoading}
-                  className={styles.formBtn}
-                  style={{ margin: 0, padding: "12px 32px", fontSize: "0.95rem", display: "flex", alignItems: "center", gap: "10px", width: "auto" }}
-                >
-                  <Save size={18} /> {webIsSaving ? "Guardando Configuración..." : "Guardar Personalización"}
-                </button>
-              </div>
-
-            </div>
-          )}
+          {activeTab === "web-customization" && renderSharedWebCustomizationForm(branches, currentCompanyId)}
 
           {/* TAB 6: BRANCHES */}
           {activeTab === "branches" && (
@@ -8433,6 +9902,88 @@ export default function Dashboard() {
                       />
                     </div>
 
+                    {/* Modalidad de Cobro de la Empresa */}
+                    <div style={{ background: "rgba(0, 0, 0, 0.02)", border: "1px solid var(--border-color)", borderRadius: "var(--radius-md)", padding: "16px", display: "flex", flexDirection: "column", gap: "12px" }}>
+                      <label className={styles.inputLabel} style={{ margin: 0, fontWeight: 700, color: "var(--text-primary)", display: "flex", alignItems: "center", gap: "6px" }}>
+                        <CreditCard size={16} style={{ color: "var(--primary)" }} /> Modalidad de Cobro de la Empresa *
+                      </label>
+                      <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "10px" }}>
+                        <button
+                          type="button"
+                          onClick={() => setNewCompModalidad("mensual")}
+                          style={{
+                            padding: "10px 12px",
+                            borderRadius: "var(--radius-sm)",
+                            border: newCompModalidad === "mensual" ? "2px solid var(--primary)" : "1px solid var(--border-color)",
+                            background: newCompModalidad === "mensual" ? "rgba(247, 52, 12, 0.08)" : "#ffffff",
+                            color: newCompModalidad === "mensual" ? "var(--primary)" : "var(--text-primary)",
+                            fontWeight: 700,
+                            fontSize: "0.82rem",
+                            cursor: "pointer",
+                            textAlign: "left"
+                          }}
+                        >
+                          📅 Pago Mensual Fijo
+                          <div style={{ fontSize: "0.7rem", fontWeight: 400, color: "var(--text-secondary)", marginTop: "2px" }}>
+                            Cuota fija mensual por uso de la plataforma
+                          </div>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setNewCompModalidad("porcentaje_entrega")}
+                          style={{
+                            padding: "10px 12px",
+                            borderRadius: "var(--radius-sm)",
+                            border: newCompModalidad === "porcentaje_entrega" ? "2px solid var(--primary)" : "1px solid var(--border-color)",
+                            background: newCompModalidad === "porcentaje_entrega" ? "rgba(247, 52, 12, 0.08)" : "#ffffff",
+                            color: newCompModalidad === "porcentaje_entrega" ? "var(--primary)" : "var(--text-primary)",
+                            fontWeight: 700,
+                            fontSize: "0.82rem",
+                            cursor: "pointer",
+                            textAlign: "left"
+                          }}
+                        >
+                          📦 Porcentaje por cada Entrega
+                          <div style={{ fontSize: "0.7rem", fontWeight: 400, color: "var(--text-secondary)", marginTop: "2px" }}>
+                            Comisión porcentual por cada pedido entregado
+                          </div>
+                        </button>
+                      </div>
+
+                      {newCompModalidad === "mensual" ? (
+                        <div className={styles.formGroup} style={{ marginTop: "4px" }}>
+                          <label className={styles.inputLabel}>Monto de Mensualidad ($ MXN / mes) *</label>
+                          <input
+                            type="number"
+                            min="0"
+                            step="any"
+                            placeholder="Ej. 1500"
+                            value={newCompMontoMensual}
+                            onChange={(e) => setNewCompMontoMensual(e.target.value)}
+                            className={styles.formInput}
+                            required
+                            disabled={compIsLoading}
+                          />
+                        </div>
+                      ) : (
+                        <div className={styles.formGroup} style={{ marginTop: "4px" }}>
+                          <label className={styles.inputLabel}>Porcentaje por cada Entrega (%) *</label>
+                          <input
+                            type="number"
+                            min="0"
+                            max="100"
+                            step="any"
+                            placeholder="Ej. 10"
+                            value={newCompPorcentajeEntrega}
+                            onChange={(e) => setNewCompPorcentajeEntrega(e.target.value)}
+                            className={styles.formInput}
+                            required
+                            disabled={compIsLoading}
+                          />
+                        </div>
+                      )}
+                    </div>
+
                     {/* Section: Authenticated Users (up to 3) */}
                     <div style={{ 
                       background: "rgba(255, 255, 255, 0.02)", 
@@ -8788,6 +10339,7 @@ export default function Dashboard() {
                         <th>Logo</th>
                         <th>ID Empresa</th>
                         <th>Nombre</th>
+                        <th>Modalidad</th>
                         <th>Descripción</th>
                         <th>Dirección</th>
                         <th>Propietario</th>
@@ -8811,10 +10363,38 @@ export default function Dashboard() {
                             {comp.idEmpresa}
                           </td>
                           <td style={{ fontWeight: 600, color: "var(--text-primary)" }}>
-                            {comp.NombreEmpresa || comp.Nombre_Empresa}
+                            <div style={{ display: "flex", alignItems: "center", gap: "6px", flexWrap: "wrap" }}>
+                              <span>{comp.NombreEmpresa || comp.Nombre_Empresa}</span>
+                              {isCompanyMarkedAtencion(comp) && (
+                                <span style={{
+                                  fontSize: "0.68rem",
+                                  fontWeight: 700,
+                                  padding: "2px 8px",
+                                  borderRadius: "999px",
+                                  background: "var(--primary)",
+                                  color: "#ffffff"
+                                }}>
+                                  ⚠️ Atención (Eliminar)
+                                </span>
+                              )}
+                            </div>
                           </td>
-                          <td style={{ fontSize: "0.8rem", color: "var(--text-secondary)", maxWidth: "200px", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }} title={comp.DescripcionEmpresa || ""}>
-                            {comp.DescripcionEmpresa || <span style={{ color: "var(--text-muted)", fontStyle: "italic" }}>Sin descripción</span>}
+                          <td>
+                            <span style={{
+                              fontSize: "0.72rem",
+                              fontWeight: 700,
+                              padding: "3px 8px",
+                              borderRadius: "6px",
+                              background: "rgba(247, 52, 12, 0.08)",
+                              border: "1px solid rgba(247, 52, 12, 0.25)",
+                              color: "var(--primary)",
+                              whiteSpace: "nowrap"
+                            }}>
+                              {getCompanyModalityInfo(comp).label}
+                            </span>
+                          </td>
+                          <td style={{ fontSize: "0.8rem", color: "var(--text-secondary)", maxWidth: "200px", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }} title={stripAtencionPrefix(comp.DescripcionEmpresa) || ""}>
+                            {stripAtencionPrefix(comp.DescripcionEmpresa) || <span style={{ color: "var(--text-muted)", fontStyle: "italic" }}>Sin descripción</span>}
                           </td>
                           <td style={{ fontSize: "0.8rem", color: "var(--text-secondary)", maxWidth: "180px", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }} title={comp.DireccionEmpresa || ""}>
                             {comp.DireccionEmpresa || <span style={{ color: "var(--text-muted)", fontStyle: "italic" }}>Sin dirección</span>}
@@ -8842,7 +10422,32 @@ export default function Dashboard() {
                             )}
                           </td>
                            <td style={{ textAlign: "right" }}>
-                             <div style={{ display: "flex", gap: "8px", justifyContent: "flex-end" }}>
+                             <div style={{ display: "flex", gap: "8px", justifyContent: "flex-end", flexWrap: "wrap" }}>
+                               <button 
+                                 type="button" 
+                                 onClick={() => {
+                                   setBrokerSelectedWebCompanyId(comp.idEmpresa);
+                                   loadWebCustomization(comp.idEmpresa);
+                                   setActiveTab("broker-client-customization");
+                                 }}
+                                 style={{
+                                   background: "rgba(247, 52, 12, 0.08)",
+                                   border: "1px solid rgba(247, 52, 12, 0.25)",
+                                   color: "var(--primary)",
+                                   padding: "6px 12px",
+                                   borderRadius: "var(--radius-sm)",
+                                   fontSize: "0.75rem",
+                                   fontWeight: 600,
+                                   cursor: "pointer",
+                                   display: "inline-flex",
+                                   alignItems: "center",
+                                   gap: "4px",
+                                   transition: "all 0.2s"
+                                 }}
+                                 title="Personalizar tienda web de esta empresa"
+                               >
+                                 <Globe size={13} /> Personalizar
+                               </button>
                                <button 
                                  type="button" 
                                  onClick={() => handleEditCompanyClick(comp)}
@@ -10308,49 +11913,98 @@ export default function Dashboard() {
             const completedCount = myFleetDeliveries.filter(d => isDelivCompleted(d.status)).length;
 
             return (
-              <div style={{ display: "flex", flexDirection: "column", gap: "24px" }}>
-                {/* Header */}
-                <div className="glass-panel" style={{ padding: "18px 24px", borderRadius: "var(--radius-lg)", display: "flex", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: "16px" }}>
-                  <div>
-                    <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
-                      <h2 style={{ fontSize: "1.25rem", fontWeight: 700, margin: 0, color: "var(--text-primary)", display: "flex", alignItems: "center", gap: "8px" }}>
-                        <Wallet size={22} style={{ color: "#f59e0b" }} /> Ingresos Propios del Broker
-                      </h2>
-                      <span style={{
-                        fontSize: "0.72rem",
-                        padding: "2px 8px",
-                        borderRadius: "12px",
-                        fontWeight: 700,
-                        background: loggedBroker.status === "suspended" ? "rgba(239, 68, 68, 0.15)" : "rgba(16, 185, 129, 0.15)",
-                        color: loggedBroker.status === "suspended" ? "#ef4444" : "#10b981",
-                        border: loggedBroker.status === "suspended" ? "1px solid rgba(239, 68, 68, 0.3)" : "1px solid rgba(16, 185, 129, 0.3)"
-                      }}>
-                        {loggedBroker.status === "suspended" ? "Suspendido" : "Activo"}
-                      </span>
+              <div style={{ display: "flex", flexDirection: "column", gap: "16px" }}>
+                {/* KPI Summary Strip */}
+                <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(170px, 1fr))", gap: "12px" }}>
+                  <div className="glass-panel" style={{ padding: "14px 16px" }}>
+                    <div style={{ fontSize: "0.75rem", color: "var(--text-secondary)", fontWeight: 500 }}>Mi Comisión (20%)</div>
+                    <div style={{ fontSize: "1.35rem", fontWeight: 700, color: "var(--primary)", marginTop: "4px" }}>
+                      ${myBrokerCommission.toLocaleString("es-MX", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                     </div>
-                    <p style={{ margin: "4px 0 0", fontSize: "0.85rem", color: "var(--text-secondary)" }}>
-                      Supervisión de entregas de tus repartidores. <strong>Comisión universal del 20%</strong> por cada delivery completado.
-                    </p>
                   </div>
 
-                  <div style={{ display: "flex", alignItems: "center", gap: "12px", flexWrap: "wrap" }}>
-                    {/* Timeframe Selector */}
-                    <div style={{ display: "flex", background: "rgba(0,0,0,0.04)", padding: "3px", borderRadius: "var(--radius-md)", border: "1px solid var(--border-color)" }}>
+                  <div className="glass-panel" style={{ padding: "14px 16px" }}>
+                    <div style={{ fontSize: "0.75rem", color: "var(--text-secondary)", fontWeight: 500 }}>Pago a Repartidores (80%)</div>
+                    <div style={{ fontSize: "1.35rem", fontWeight: 700, color: "var(--text-primary)", marginTop: "4px" }}>
+                      ${myDriversEarningsTotal.toLocaleString("es-MX", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                    </div>
+                  </div>
+
+                  <div className="glass-panel" style={{ padding: "14px 16px" }}>
+                    <div style={{ fontSize: "0.75rem", color: "var(--text-secondary)", fontWeight: 500 }}>Volumen de Envíos</div>
+                    <div style={{ fontSize: "1.35rem", fontWeight: 700, color: "var(--text-primary)", marginTop: "4px" }}>
+                      ${totalFleetVolume.toLocaleString("es-MX", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                    </div>
+                  </div>
+
+                  <div className="glass-panel" style={{ padding: "14px 16px" }}>
+                    <div style={{ fontSize: "0.75rem", color: "var(--text-secondary)", fontWeight: 500 }}>Entregas</div>
+                    <div style={{ fontSize: "1.35rem", fontWeight: 700, color: "var(--text-primary)", marginTop: "4px" }}>
+                      {myFleetDeliveries.length} <span style={{ fontSize: "0.75rem", fontWeight: 500, color: "var(--text-muted)" }}>({completedCount} completadas)</span>
+                    </div>
+                  </div>
+
+                  <div className="glass-panel" style={{ padding: "14px 16px" }}>
+                    <div style={{ fontSize: "0.75rem", color: "var(--text-secondary)", fontWeight: 500 }}>Repartidores</div>
+                    <div style={{ fontSize: "1.35rem", fontWeight: 700, color: "var(--text-primary)", marginTop: "4px" }}>
+                      {myAssignedDrivers.length}
+                    </div>
+                  </div>
+                </div>
+
+                {/* Toolbar: View Switcher + Timeframe + Search */}
+                <div className="glass-panel" style={{ padding: "12px 16px", display: "flex", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: "12px" }}>
+                  <div style={{ display: "flex", gap: "6px" }}>
+                    <button
+                      type="button"
+                      onClick={() => setBrokerViewMode("drivers")}
+                      style={{
+                        padding: "7px 14px",
+                        borderRadius: "var(--radius-sm)",
+                        border: "1px solid var(--border-color)",
+                        fontSize: "0.8rem",
+                        fontWeight: 600,
+                        cursor: "pointer",
+                        background: brokerViewMode === "drivers" ? "#0f172a" : "#ffffff",
+                        color: brokerViewMode === "drivers" ? "#ffffff" : "var(--text-secondary)"
+                      }}
+                    >
+                      Por Repartidor ({myAssignedDrivers.length})
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setBrokerViewMode("deliveries")}
+                      style={{
+                        padding: "7px 14px",
+                        borderRadius: "var(--radius-sm)",
+                        border: "1px solid var(--border-color)",
+                        fontSize: "0.8rem",
+                        fontWeight: 600,
+                        cursor: "pointer",
+                        background: brokerViewMode === "deliveries" ? "#0f172a" : "#ffffff",
+                        color: brokerViewMode === "deliveries" ? "#ffffff" : "var(--text-secondary)"
+                      }}
+                    >
+                      Por Entrega ({myFleetDeliveries.length})
+                    </button>
+                  </div>
+
+                  <div style={{ display: "flex", alignItems: "center", gap: "10px", flexWrap: "wrap" }}>
+                    <div style={{ display: "flex", background: "#f8fafc", padding: "2px", borderRadius: "var(--radius-sm)", border: "1px solid var(--border-color)" }}>
                       {(["day", "week", "month", "year"] as const).map(tf => (
                         <button
                           key={tf}
                           type="button"
                           onClick={() => setBrokerTimeframe(tf)}
                           style={{
-                            padding: "6px 12px",
+                            padding: "5px 10px",
                             border: "none",
-                            borderRadius: "var(--radius-sm)",
-                            fontSize: "0.78rem",
+                            borderRadius: "4px",
+                            fontSize: "0.76rem",
                             fontWeight: 600,
                             cursor: "pointer",
                             background: brokerTimeframe === tf ? "var(--primary)" : "transparent",
-                            color: brokerTimeframe === tf ? "white" : "var(--text-secondary)",
-                            transition: "all 0.2s"
+                            color: brokerTimeframe === tf ? "#ffffff" : "var(--text-secondary)"
                           }}
                         >
                           {tf === "day" ? "Hoy" : tf === "week" ? "Semana" : tf === "month" ? "Mes" : "Año"}
@@ -10358,20 +12012,19 @@ export default function Dashboard() {
                       ))}
                     </div>
 
-                    {/* Search Input */}
                     <div style={{ position: "relative" }}>
-                      <Search size={16} style={{ position: "absolute", left: "10px", top: "50%", transform: "translateY(-50%)", color: "var(--text-muted)" }} />
+                      <Search size={15} style={{ position: "absolute", left: "10px", top: "50%", transform: "translateY(-50%)", color: "var(--text-muted)" }} />
                       <input
                         type="text"
-                        placeholder="Buscar en flota..."
+                        placeholder="Buscar..."
                         value={brokerSearch}
                         onChange={(e) => setBrokerSearch(e.target.value)}
                         style={{
-                          padding: "8px 12px 8px 32px",
-                          borderRadius: "var(--radius-md)",
+                          padding: "7px 12px 7px 30px",
+                          borderRadius: "var(--radius-sm)",
                           border: "1px solid var(--border-color)",
-                          background: "white",
-                          fontSize: "0.82rem",
+                          background: "#ffffff",
+                          fontSize: "0.8rem",
                           outline: "none"
                         }}
                       />
@@ -10382,12 +12035,12 @@ export default function Dashboard() {
                       onClick={fetchSaEarningsData}
                       disabled={saLoadingEarnings}
                       style={{
-                        padding: "8px 14px",
-                        background: "var(--primary-glow)",
-                        border: "1px solid rgba(247, 52, 12, 0.2)",
-                        borderRadius: "var(--radius-md)",
-                        color: "var(--primary)",
-                        fontSize: "0.82rem",
+                        padding: "7px 12px",
+                        background: "#ffffff",
+                        border: "1px solid var(--border-color)",
+                        borderRadius: "var(--radius-sm)",
+                        color: "var(--text-primary)",
+                        fontSize: "0.8rem",
                         fontWeight: 600,
                         cursor: "pointer"
                       }}
@@ -10395,118 +12048,6 @@ export default function Dashboard() {
                       {saLoadingEarnings ? "Cargando..." : "Actualizar"}
                     </button>
                   </div>
-                </div>
-
-                {/* KPI Summary Cards */}
-                <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(200px, 1fr))", gap: "16px" }}>
-                  <div className="glass-panel" style={{ padding: "20px", borderRadius: "var(--radius-lg)", borderLeft: "4px solid #f59e0b" }}>
-                    <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", color: "var(--text-secondary)", fontSize: "0.82rem" }}>
-                      <span>Mi Comisión Broker (20%)</span>
-                      <TrendingUp size={18} style={{ color: "#f59e0b" }} />
-                    </div>
-                    <div style={{ fontSize: "1.8rem", fontWeight: 800, color: "#f59e0b", marginTop: "6px" }}>
-                      ${myBrokerCommission.toLocaleString("es-MX", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-                    </div>
-                    <span style={{ fontSize: "0.75rem", color: "var(--text-muted)", marginTop: "4px", display: "block" }}>
-                      20% universal sobre volumen de deliveries
-                    </span>
-                  </div>
-
-                  <div className="glass-panel" style={{ padding: "20px", borderRadius: "var(--radius-lg)", borderLeft: "4px solid #6366f1" }}>
-                    <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", color: "var(--text-secondary)", fontSize: "0.82rem" }}>
-                      <span>Ingresos de Repartidores (80%)</span>
-                      <Truck size={18} style={{ color: "#6366f1" }} />
-                    </div>
-                    <div style={{ fontSize: "1.8rem", fontWeight: 800, color: "#6366f1", marginTop: "6px" }}>
-                      ${myDriversEarningsTotal.toLocaleString("es-MX", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-                    </div>
-                    <span style={{ fontSize: "0.75rem", color: "var(--text-muted)", marginTop: "4px", display: "block" }}>
-                      Tarifas devengadas por tu equipo
-                    </span>
-                  </div>
-
-                  <div className="glass-panel" style={{ padding: "20px", borderRadius: "var(--radius-lg)", borderLeft: "4px solid var(--primary)" }}>
-                    <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", color: "var(--text-secondary)", fontSize: "0.82rem" }}>
-                      <span>Volumen Bruto Envíos</span>
-                      <DollarSign size={18} style={{ color: "var(--primary)" }} />
-                    </div>
-                    <div style={{ fontSize: "1.8rem", fontWeight: 800, color: "var(--text-primary)", marginTop: "6px" }}>
-                      ${totalFleetVolume.toLocaleString("es-MX", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-                    </div>
-                    <span style={{ fontSize: "0.75rem", color: "var(--text-muted)", marginTop: "4px", display: "block" }}>
-                      Total cobrado en servicios de entrega
-                    </span>
-                  </div>
-
-                  <div className="glass-panel" style={{ padding: "20px", borderRadius: "var(--radius-lg)", borderLeft: "4px solid #10b981" }}>
-                    <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", color: "var(--text-secondary)", fontSize: "0.82rem" }}>
-                      <span>Deliveries Coordinados</span>
-                      <Package size={18} style={{ color: "#10b981" }} />
-                    </div>
-                    <div style={{ fontSize: "1.8rem", fontWeight: 800, color: "#10b981", marginTop: "6px" }}>
-                      {myFleetDeliveries.length}
-                    </div>
-                    <span style={{ fontSize: "0.75rem", color: "var(--text-muted)", marginTop: "4px", display: "block" }}>
-                      {completedCount} entregados con éxito
-                    </span>
-                  </div>
-
-                  <div className="glass-panel" style={{ padding: "20px", borderRadius: "var(--radius-lg)", borderLeft: "4px solid #3b82f6" }}>
-                    <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", color: "var(--text-secondary)", fontSize: "0.82rem" }}>
-                      <span>Repartidores en Flota</span>
-                      <Users size={18} style={{ color: "#3b82f6" }} />
-                    </div>
-                    <div style={{ fontSize: "1.8rem", fontWeight: 800, color: "var(--text-primary)", marginTop: "6px" }}>
-                      {myAssignedDrivers.length}
-                    </div>
-                    <span style={{ fontSize: "0.75rem", color: "var(--text-muted)", marginTop: "4px", display: "block" }}>
-                      Conductores asignados a tu red
-                    </span>
-                  </div>
-                </div>
-
-                {/* Sub-tab view mode toggler */}
-                <div style={{ display: "flex", gap: "8px", borderBottom: "1px solid var(--border-color)", paddingBottom: "12px" }}>
-                  <button
-                    type="button"
-                    onClick={() => setBrokerViewMode("drivers")}
-                    style={{
-                      padding: "8px 16px",
-                      borderRadius: "var(--radius-md)",
-                      border: "none",
-                      fontSize: "0.85rem",
-                      fontWeight: 600,
-                      cursor: "pointer",
-                      display: "flex",
-                      alignItems: "center",
-                      gap: "6px",
-                      background: brokerViewMode === "drivers" ? "var(--primary)" : "rgba(0,0,0,0.05)",
-                      color: brokerViewMode === "drivers" ? "white" : "var(--text-secondary)",
-                      transition: "all 0.2s"
-                    }}
-                  >
-                    <Truck size={16} /> Ingresos por Repartidor ({myAssignedDrivers.length})
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setBrokerViewMode("deliveries")}
-                    style={{
-                      padding: "8px 16px",
-                      borderRadius: "var(--radius-md)",
-                      border: "none",
-                      fontSize: "0.85rem",
-                      fontWeight: 600,
-                      cursor: "pointer",
-                      display: "flex",
-                      alignItems: "center",
-                      gap: "6px",
-                      background: brokerViewMode === "deliveries" ? "var(--primary)" : "rgba(0,0,0,0.05)",
-                      color: brokerViewMode === "deliveries" ? "white" : "var(--text-secondary)",
-                      transition: "all 0.2s"
-                    }}
-                  >
-                    <Package size={16} /> Historial de Deliveries ({myFleetDeliveries.length})
-                  </button>
                 </div>
 
                 {/* VIEW 1: DRIVERS TABLE */}
@@ -10562,11 +12103,11 @@ export default function Dashboard() {
                                       {dDeliveries.length} {dDeliveries.length === 1 ? "envío" : "envíos"}
                                     </span>
                                     <div style={{ display: "flex", gap: "4px" }}>
-                                      <span style={{ fontSize: "0.7rem", color: "#10b981", background: "rgba(16, 185, 129, 0.1)", padding: "1px 5px", borderRadius: "3px" }}>
+                                      <span style={{ fontSize: "0.7rem", color: "var(--text-secondary)", background: "#f1f5f9", padding: "1px 5px", borderRadius: "3px" }}>
                                         {dCompleted} listos
                                       </span>
                                       {dActive > 0 && (
-                                        <span style={{ fontSize: "0.7rem", color: "#6366f1", background: "rgba(99, 102, 241, 0.1)", padding: "1px 5px", borderRadius: "3px" }}>
+                                        <span style={{ fontSize: "0.7rem", color: "var(--primary)", background: "rgba(247, 52, 12, 0.08)", padding: "1px 5px", borderRadius: "3px" }}>
                                           {dActive} activos
                                         </span>
                                       )}
@@ -10576,20 +12117,20 @@ export default function Dashboard() {
                                 <td style={{ fontWeight: 600, color: "var(--text-primary)" }}>
                                   ${dVolume.toLocaleString("es-MX", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                                 </td>
-                                <td style={{ fontWeight: 600, color: "#6366f1" }}>
+                                <td style={{ fontWeight: 600, color: "var(--text-primary)" }}>
                                   ${dDriverEarnings.toLocaleString("es-MX", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                                 </td>
-                                <td style={{ fontWeight: 700, color: "#f59e0b", fontSize: "0.95rem" }}>
+                                <td style={{ fontWeight: 700, color: "var(--primary)", fontSize: "0.9rem" }}>
                                   ${dBrokerComm.toLocaleString("es-MX", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                                 </td>
                                 <td>
                                   <span style={{
                                     fontSize: "0.72rem",
-                                    padding: "3px 8px",
-                                    borderRadius: "10px",
+                                    padding: "2px 8px",
+                                    borderRadius: "4px",
                                     fontWeight: 600,
-                                    background: "rgba(16, 185, 129, 0.12)",
-                                    color: "#10b981"
+                                    background: "#f1f5f9",
+                                    color: "var(--text-primary)"
                                   }}>
                                     Activo
                                   </span>
@@ -10681,10 +12222,10 @@ export default function Dashboard() {
                                 <td style={{ fontWeight: 600, color: "var(--text-primary)" }}>
                                   ${fee.toLocaleString("es-MX", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                                 </td>
-                                <td style={{ fontWeight: 600, color: "#6366f1" }}>
+                                <td style={{ fontWeight: 600, color: "var(--text-primary)" }}>
                                   ${driverPay.toLocaleString("es-MX", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                                 </td>
-                                <td style={{ fontWeight: 700, color: "#f59e0b" }}>
+                                <td style={{ fontWeight: 700, color: "var(--primary)" }}>
                                   ${comm.toLocaleString("es-MX", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                                 </td>
                                 <td>
@@ -10693,8 +12234,8 @@ export default function Dashboard() {
                                     padding: "2px 8px",
                                     borderRadius: "4px",
                                     fontWeight: 600,
-                                    background: completed ? "rgba(16, 185, 129, 0.12)" : "rgba(99, 102, 241, 0.12)",
-                                    color: completed ? "#10b981" : "#6366f1"
+                                    background: completed ? "#0f172a" : "rgba(247, 52, 12, 0.08)",
+                                    color: completed ? "#ffffff" : "var(--primary)"
                                   }}>
                                     {del.status || "registrado"}
                                   </span>
@@ -10767,57 +12308,59 @@ export default function Dashboard() {
                             (d.repartidor_id && d.repartidor_id === selectedDriverForDeliveries.id)
                           );
                           return (
-                            <table style={{ width: "100%", borderCollapse: "collapse", fontSize: "0.82rem", textAlign: "left" }}>
-                              <thead>
-                                <tr style={{ borderBottom: "1px solid var(--border-color)" }}>
-                                  <th style={{ padding: "8px" }}>ID Entrega</th>
-                                  <th style={{ padding: "8px" }}>Cliente</th>
-                                  <th style={{ padding: "8px" }}>Dirección</th>
-                                  <th style={{ padding: "8px" }}>Monto Envío</th>
-                                  <th style={{ padding: "8px" }}>Mi Comisión (20%)</th>
-                                  <th style={{ padding: "8px" }}>Estado</th>
-                                </tr>
-                              </thead>
-                              <tbody>
-                                {list.map((del: any) => {
-                                  const fee = Number(del.monto_envio) || 0;
-                                  return (
-                                    <tr key={del.id} style={{ borderBottom: "1px solid var(--border-color)" }}>
-                                      <td style={{ padding: "8px", fontFamily: "var(--font-mono)", fontSize: "0.75rem" }}>
-                                        {del.id?.slice(0, 8)}...
-                                      </td>
-                                      <td style={{ padding: "8px", fontWeight: 600 }}>{del.customer || "Cliente"}</td>
-                                      <td style={{ padding: "8px", color: "var(--text-muted)", fontSize: "0.78rem" }}>{del.address || "N/A"}</td>
-                                      <td style={{ padding: "8px", fontWeight: 600 }}>
-                                        ${fee.toLocaleString("es-MX", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-                                      </td>
-                                      <td style={{ padding: "8px", fontWeight: 700, color: "#f59e0b" }}>
-                                        ${(fee * 0.20).toLocaleString("es-MX", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-                                      </td>
-                                      <td style={{ padding: "8px" }}>
-                                        <span style={{
-                                          padding: "2px 6px",
-                                          borderRadius: "3px",
-                                          fontSize: "0.72rem",
-                                          fontWeight: 600,
-                                          background: isDelivCompleted(del.status) ? "rgba(16, 185, 129, 0.12)" : "rgba(99, 102, 241, 0.12)",
-                                          color: isDelivCompleted(del.status) ? "#10b981" : "#6366f1"
-                                        }}>
-                                          {del.status || "registrado"}
-                                        </span>
+                            <div className={styles.tableWrapper}>
+                              <table style={{ width: "100%", borderCollapse: "collapse", fontSize: "0.82rem", textAlign: "left" }}>
+                                <thead>
+                                  <tr style={{ borderBottom: "1px solid var(--border-color)" }}>
+                                    <th style={{ padding: "8px", whiteSpace: "nowrap" }}>ID Entrega</th>
+                                    <th style={{ padding: "8px", whiteSpace: "nowrap" }}>Cliente</th>
+                                    <th style={{ padding: "8px", whiteSpace: "nowrap" }}>Dirección</th>
+                                    <th style={{ padding: "8px", whiteSpace: "nowrap" }}>Monto Envío</th>
+                                    <th style={{ padding: "8px", whiteSpace: "nowrap" }}>Mi Comisión (20%)</th>
+                                    <th style={{ padding: "8px", whiteSpace: "nowrap" }}>Estado</th>
+                                  </tr>
+                                </thead>
+                                <tbody>
+                                  {list.map((del: any) => {
+                                    const fee = Number(del.monto_envio) || 0;
+                                    return (
+                                      <tr key={del.id} style={{ borderBottom: "1px solid var(--border-color)" }}>
+                                        <td style={{ padding: "8px", fontFamily: "var(--font-mono)", fontSize: "0.75rem" }}>
+                                          {del.id?.slice(0, 8)}...
+                                        </td>
+                                        <td style={{ padding: "8px", fontWeight: 600 }}>{del.customer || "Cliente"}</td>
+                                        <td style={{ padding: "8px", color: "var(--text-muted)", fontSize: "0.78rem" }}>{del.address || "N/A"}</td>
+                                        <td style={{ padding: "8px", fontWeight: 600 }}>
+                                          ${fee.toLocaleString("es-MX", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                                        </td>
+                                        <td style={{ padding: "8px", fontWeight: 700, color: "#f59e0b" }}>
+                                          ${(fee * 0.20).toLocaleString("es-MX", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                                        </td>
+                                        <td style={{ padding: "8px" }}>
+                                          <span style={{
+                                            padding: "2px 6px",
+                                            borderRadius: "3px",
+                                            fontSize: "0.72rem",
+                                            fontWeight: 600,
+                                            background: isDelivCompleted(del.status) ? "rgba(16, 185, 129, 0.12)" : "rgba(99, 102, 241, 0.12)",
+                                            color: isDelivCompleted(del.status) ? "#10b981" : "#6366f1"
+                                          }}>
+                                            {del.status || "registrado"}
+                                          </span>
+                                        </td>
+                                      </tr>
+                                    );
+                                  })}
+                                  {list.length === 0 && (
+                                    <tr>
+                                      <td colSpan={6} style={{ padding: "20px", textAlign: "center", color: "var(--text-muted)" }}>
+                                        No hay envíos registrados para este repartidor.
                                       </td>
                                     </tr>
-                                  );
-                                })}
-                                {list.length === 0 && (
-                                  <tr>
-                                    <td colSpan={6} style={{ padding: "20px", textAlign: "center", color: "var(--text-muted)" }}>
-                                      No hay envíos registrados para este repartidor.
-                                    </td>
-                                  </tr>
-                                )}
-                              </tbody>
-                            </table>
+                                  )}
+                                </tbody>
+                              </table>
+                            </div>
                           );
                         })()}
                       </div>
@@ -10894,72 +12437,22 @@ export default function Dashboard() {
             }).length;
 
             return (
-              <div style={{ display: "flex", flexDirection: "column", gap: "24px" }}>
-                {/* Header */}
-                <div className="glass-panel" style={{ padding: "18px 24px", borderRadius: "var(--radius-lg)", display: "flex", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: "16px" }}>
-                  <div>
-                    <h2 style={{ fontSize: "1.25rem", fontWeight: 700, margin: 0, color: "var(--text-primary)", display: "flex", alignItems: "center", gap: "8px" }}>
-                      <Truck size={22} style={{ color: "var(--primary)" }} /> Gestión y Aprobación de Repartidores
-                    </h2>
-                    <p style={{ margin: "4px 0 0", fontSize: "0.85rem", color: "var(--text-secondary)" }}>
-                      Supervisión, aprobación de cuentas registradas desde la app y control de activación de conductores.
-                    </p>
-                  </div>
-                  <div style={{ display: "flex", gap: "10px", alignItems: "center" }}>
-                    <button
-                      type="button"
-                      onClick={() => handleOpenCreateRepartidor(loggedBroker?.id)}
-                      style={{
-                        padding: "8px 16px",
-                        background: "var(--primary)",
-                        border: "none",
-                        borderRadius: "var(--radius-md)",
-                        color: "#ffffff",
-                        fontSize: "0.82rem",
-                        fontWeight: 600,
-                        cursor: "pointer",
-                        display: "flex",
-                        alignItems: "center",
-                        gap: "6px",
-                        boxShadow: "0 2px 4px rgba(247, 52, 12, 0.25)"
-                      }}
-                    >
-                      <Plus size={16} /> Registrar Repartidor
-                    </button>
-                    <button
-                      type="button"
-                      onClick={fetchSaEarningsData}
-                      style={{
-                        padding: "8px 14px",
-                        background: "rgba(0, 0, 0, 0.04)",
-                        border: "1px solid var(--border-color)",
-                        borderRadius: "var(--radius-md)",
-                        color: "var(--text-primary)",
-                        fontSize: "0.82rem",
-                        fontWeight: 600,
-                        cursor: "pointer"
-                      }}
-                    >
-                      Actualizar
-                    </button>
-                  </div>
-                </div>
-
-                {/* Filter and KPI stats bar */}
-                <div className="glass-panel" style={{ padding: "16px 20px", borderRadius: "var(--radius-lg)", display: "flex", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: "14px" }}>
-                  <div style={{ display: "flex", flex: 1, minWidth: "260px", maxWidth: "420px", position: "relative" }}>
-                    <Search size={16} style={{ position: "absolute", left: "12px", top: "50%", transform: "translateY(-50%)", color: "var(--text-muted)" }} />
+              <div style={{ display: "flex", flexDirection: "column", gap: "16px" }}>
+                {/* Toolbar: Search, Filter & Actions */}
+                <div className="glass-panel" style={{ padding: "12px 16px", display: "flex", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: "12px" }}>
+                  <div style={{ display: "flex", flex: 1, minWidth: "240px", maxWidth: "380px", position: "relative" }}>
+                    <Search size={15} style={{ position: "absolute", left: "12px", top: "50%", transform: "translateY(-50%)", color: "var(--text-muted)" }} />
                     <input
                       type="text"
-                      placeholder="Buscar por nombre, correo, teléfono o ID..."
+                      placeholder="Buscar repartidor..."
                       value={brokerDriverSearch}
                       onChange={e => setBrokerDriverSearch(e.target.value)}
                       style={{
                         width: "100%",
-                        padding: "8px 12px 8px 36px",
-                        borderRadius: "var(--radius-md)",
+                        padding: "7px 12px 7px 34px",
+                        borderRadius: "var(--radius-sm)",
                         border: "1px solid var(--border-color)",
-                        background: "var(--bg-primary)",
+                        background: "#ffffff",
                         color: "var(--text-primary)",
                         fontSize: "0.82rem",
                         outline: "none"
@@ -10967,30 +12460,27 @@ export default function Dashboard() {
                     />
                   </div>
 
-                  <div style={{ display: "flex", gap: "10px", alignItems: "center", flexWrap: "wrap" }}>
-                    <div style={{ display: "flex", alignItems: "center", gap: "6px" }}>
-                      <Filter size={15} style={{ color: "var(--text-muted)" }} />
-                      <select
-                        value={brokerDriverStatusFilter}
-                        onChange={e => setBrokerDriverStatusFilter(e.target.value)}
-                        style={{
-                          padding: "8px 12px",
-                          borderRadius: "var(--radius-md)",
-                          border: "1px solid var(--border-color)",
-                          background: "var(--bg-primary)",
-                          color: "var(--text-primary)",
-                          fontSize: "0.82rem",
-                          fontWeight: 500,
-                          cursor: "pointer",
-                          outline: "none"
-                        }}
-                      >
-                        <option value="all">Todos los Estados ({myDriversAll.length})</option>
-                        <option value="pending">⏳ Pendientes de Aprobación ({pendingCount})</option>
-                        <option value="confirmed">✓ Confirmados / Activos ({confirmedCount})</option>
-                        <option value="inactive">✕ Inactivos / Pausados ({myDriversAll.length - pendingCount - confirmedCount})</option>
-                      </select>
-                    </div>
+                  <div style={{ display: "flex", gap: "8px", alignItems: "center", flexWrap: "wrap" }}>
+                    <select
+                      value={brokerDriverStatusFilter}
+                      onChange={e => setBrokerDriverStatusFilter(e.target.value)}
+                      style={{
+                        padding: "7px 12px",
+                        borderRadius: "var(--radius-sm)",
+                        border: "1px solid var(--border-color)",
+                        background: "#ffffff",
+                        color: "var(--text-primary)",
+                        fontSize: "0.8rem",
+                        fontWeight: 500,
+                        cursor: "pointer",
+                        outline: "none"
+                      }}
+                    >
+                      <option value="all">Todos ({myDriversAll.length})</option>
+                      <option value="pending">Pendientes ({pendingCount})</option>
+                      <option value="confirmed">Activos ({confirmedCount})</option>
+                      <option value="inactive">Inactivos ({myDriversAll.length - pendingCount - confirmedCount})</option>
+                    </select>
 
                     {(brokerDriverSearch || brokerDriverStatusFilter !== "all") && (
                       <button
@@ -11000,19 +12490,56 @@ export default function Dashboard() {
                           setBrokerDriverStatusFilter("all");
                         }}
                         style={{
-                          padding: "8px 12px",
-                          background: "rgba(0, 0, 0, 0.04)",
+                          padding: "7px 10px",
+                          background: "#f8fafc",
                           border: "1px solid var(--border-color)",
-                          borderRadius: "var(--radius-md)",
-                          color: "var(--text-muted)",
-                          fontSize: "0.8rem",
+                          borderRadius: "var(--radius-sm)",
+                          color: "var(--text-secondary)",
+                          fontSize: "0.78rem",
                           fontWeight: 500,
                           cursor: "pointer"
                         }}
                       >
-                        Limpiar Filtros
+                        Limpiar
                       </button>
                     )}
+
+                    <button
+                      type="button"
+                      onClick={fetchSaEarningsData}
+                      style={{
+                        padding: "7px 12px",
+                        background: "#ffffff",
+                        border: "1px solid var(--border-color)",
+                        borderRadius: "var(--radius-sm)",
+                        color: "var(--text-primary)",
+                        fontSize: "0.8rem",
+                        fontWeight: 600,
+                        cursor: "pointer"
+                      }}
+                    >
+                      Actualizar
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => handleOpenCreateRepartidor(loggedBroker?.id)}
+                      style={{
+                        padding: "7px 14px",
+                        background: "var(--primary)",
+                        border: "none",
+                        borderRadius: "var(--radius-sm)",
+                        color: "#ffffff",
+                        fontSize: "0.8rem",
+                        fontWeight: 600,
+                        cursor: "pointer",
+                        display: "flex",
+                        alignItems: "center",
+                        gap: "6px"
+                      }}
+                    >
+                      <Plus size={14} /> Registrar Repartidor
+                    </button>
                   </div>
                 </div>
 
@@ -11307,18 +12834,36 @@ export default function Dashboard() {
               (currentUserName && b.name?.toLowerCase() === currentUserName.toLowerCase())
             ) || brokersList[0];
 
-            const assignedCompanyIds: string[] = loggedBroker?.empresas_asociadas || [];
+            let assignedCompanyIds: string[] = [];
+            if (Array.isArray(loggedBroker?.empresas_asociadas)) {
+              assignedCompanyIds = loggedBroker.empresas_asociadas.map((id: any) => String(id).trim());
+            } else if (typeof loggedBroker?.empresas_asociadas === "string" && loggedBroker.empresas_asociadas.trim()) {
+              try {
+                const parsed = JSON.parse(loggedBroker.empresas_asociadas);
+                if (Array.isArray(parsed)) assignedCompanyIds = parsed.map((id: any) => String(id).trim());
+              } catch {
+                assignedCompanyIds = loggedBroker.empresas_asociadas.split(",").map((id: string) => id.trim());
+              }
+            }
+
             const myAssignedDrivers = saDriversList.filter(d => 
               (loggedBroker?.id && String(d.broker_id) === String(loggedBroker.id)) ||
               (!d.broker_id && brokersList.length === 1)
             );
             const myDriverIds = myAssignedDrivers.map(d => String(d.id_repartidor || d.id));
 
+            // Active drivers of this broker available to be assigned to live orders
+            const activeBrokerDrivers = myAssignedDrivers.filter(d => {
+              const s = String(d.status || "").toLowerCase();
+              return s === "confirmado" || s === "activo" || s === "aprobado" || s === "online" || !d.status;
+            });
+
             // Filter deliveries related to this broker's drivers or assigned companies
             const brokerDeliveries = saDeliveriesList.filter(del => {
-              const driverMatch = (del.id_repartidor && myDriverIds.includes(String(del.id_repartidor))) ||
-                                  (del.repartidor_id && myDriverIds.includes(String(del.repartidor_id)));
-              const companyMatch = del.idEmpresa && assignedCompanyIds.includes(String(del.idEmpresa));
+              const delDriverId = String(del.id_repartidor || del.repartidor_id || del.driver_id || "").trim();
+              const driverMatch = delDriverId && myDriverIds.includes(delDriverId);
+              const delCompId = String(del.idEmpresa || del.id_empresa || "").trim().toLowerCase();
+              const companyMatch = delCompId && assignedCompanyIds.some(cId => cId.toLowerCase() === delCompId);
               if (myDriverIds.length === 0 && assignedCompanyIds.length === 0) {
                 return true;
               }
@@ -11328,36 +12873,58 @@ export default function Dashboard() {
             // Status classifier
             const classifyStatus = (statusStr: string) => {
               const s = (statusStr || "").toLowerCase();
-              if (s === "delivered" || s === "entregado" || s === "completada" || s === "completado") return "completed";
+              if (s === "delivered" || s === "entregado" || s === "entregada" || s === "completada" || s === "completado") return "completed";
               if (s === "transit" || s === "assigned" || s === "en_camino" || s === "en_transito") return "transit";
-              if (s === "cancelled" || s === "cancelado" || s === "cancelada") return "cancelled";
+              if (s === "cancelled" || s === "canceled" || s === "cancelado" || s === "cancelada") return "cancelled";
               return "pending";
             };
 
+            // Live orders established for delivery by the client (not completed and not cancelled)
+            const liveBrokerOrders = brokerDeliveries.filter(del => {
+              const c = classifyStatus(del.status);
+              return c === "pending" || c === "transit";
+            });
+
+            // Live orders waiting for a driver (before any driver has selected the order)
+            const unassignedLiveOrders = liveBrokerOrders.filter(del => {
+              const dId = String(del.id_repartidor || del.repartidor_id || del.driver_id || "").trim();
+              return !dId;
+            });
+
             // Apply search and filters
             const filteredDeliveries = brokerDeliveries.filter(del => {
+              const c = classifyStatus(del.status);
+
+              if (brokerOrderViewMode === "live" && c !== "pending" && c !== "transit") {
+                return false;
+              }
+
               // Status filter
               if (orderHistoryStatusFilter !== "all") {
-                const c = classifyStatus(del.status);
-                if (orderHistoryStatusFilter !== c) return false;
+                if (orderHistoryStatusFilter === "unassigned") {
+                  const dId = String(del.id_repartidor || del.repartidor_id || del.driver_id || "").trim();
+                  if (dId || c === "completed" || c === "cancelled") return false;
+                } else if (orderHistoryStatusFilter !== c) {
+                  return false;
+                }
               }
 
               // Driver filter
               if (orderHistoryDriverFilter !== "all") {
-                const dId = String(del.id_repartidor || del.repartidor_id || "");
+                const dId = String(del.id_repartidor || del.repartidor_id || del.driver_id || "");
                 if (dId !== orderHistoryDriverFilter) return false;
               }
 
               // Search text
               if (orderHistorySearch.trim()) {
                 const q = orderHistorySearch.toLowerCase();
-                const dDriver = myAssignedDrivers.find(dr => String(dr.id) === String(del.id_repartidor || del.repartidor_id));
-                const dComp = superAdminCompanies.find(c => String(c.idEmpresa) === String(del.idEmpresa));
+                const dDriver = myAssignedDrivers.find(dr => String(dr.id) === String(del.id_repartidor || del.repartidor_id || del.driver_id));
+                const dComp = superAdminCompanies.find(comp => String(comp.idEmpresa).toLowerCase() === String(del.idEmpresa || "").toLowerCase());
                 const matchId = String(del.id || "").toLowerCase().includes(q);
                 const matchCustomer = String(del.customer || "").toLowerCase().includes(q);
                 const matchAddress = String(del.address || "").toLowerCase().includes(q);
                 const matchDriver = dDriver ? (dDriver.name?.toLowerCase().includes(q) || dDriver.email?.toLowerCase().includes(q)) : false;
-                const matchComp = dComp ? dComp.nombreEmpresa?.toLowerCase().includes(q) : false;
+                const matchComp = dComp ? String(dComp.nombreEmpresa || dComp.Nombre_Empresa || "").toLowerCase().includes(q) : false;
                 if (!matchId && !matchCustomer && !matchAddress && !matchDriver && !matchComp) {
                   return false;
                 }
@@ -11389,113 +12956,259 @@ export default function Dashboard() {
             };
 
             return (
-              <div style={{ display: "flex", flexDirection: "column", gap: "24px" }}>
-                {/* Header panel */}
-                <div className="glass-panel" style={{ padding: "18px 24px", borderRadius: "var(--radius-lg)", display: "flex", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: "16px" }}>
-                  <div>
-                    <h2 style={{ fontSize: "1.25rem", fontWeight: 700, margin: 0, color: "var(--text-primary)", display: "flex", alignItems: "center", gap: "8px" }}>
-                      <ClipboardList size={22} style={{ color: "var(--primary)" }} /> Historial de Pedidos y Entregas
-                    </h2>
-                    <p style={{ margin: "4px 0 0", fontSize: "0.85rem", color: "var(--text-secondary)" }}>
-                      Registro histórico y monitoreo en vivo de todas las entregas coordinadas bajo tu red de repartidores.
-                    </p>
+              <div style={{ display: "flex", flexDirection: "column", gap: "16px" }}>
+                {/* Compact KPI Strip */}
+                <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(150px, 1fr))", gap: "12px" }}>
+                  <div className="glass-panel" style={{ padding: "14px 16px" }}>
+                    <div style={{ fontSize: "0.75rem", color: "var(--text-secondary)", fontWeight: 500 }}>Total de Pedidos</div>
+                    <div style={{ fontSize: "1.35rem", fontWeight: 700, color: "var(--text-primary)", marginTop: "4px" }}>
+                      {totalOrdersCount}
+                    </div>
                   </div>
-                  <div style={{ display: "flex", gap: "10px", alignItems: "center" }}>
-                    <button
-                      type="button"
-                      onClick={fetchSaEarningsData}
-                      style={{
-                        padding: "8px 16px",
-                        background: "var(--primary)",
-                        border: "none",
-                        borderRadius: "var(--radius-md)",
-                        color: "#ffffff",
-                        fontSize: "0.82rem",
-                        fontWeight: 600,
-                        cursor: "pointer",
-                        display: "flex",
-                        alignItems: "center",
-                        gap: "6px",
-                        boxShadow: "0 2px 4px rgba(247, 52, 12, 0.25)"
-                      }}
-                    >
-                      Actualizar Pedidos
-                    </button>
+
+                  <div className="glass-panel" style={{ padding: "14px 16px", borderLeft: unassignedLiveOrders.length > 0 ? "3px solid var(--primary)" : undefined }}>
+                    <div style={{ fontSize: "0.75rem", color: "var(--text-secondary)", fontWeight: 500 }}>En Vivo (Sin Conductor)</div>
+                    <div style={{ fontSize: "1.35rem", fontWeight: 700, color: "var(--primary)", marginTop: "4px" }}>
+                      {unassignedLiveOrders.length}
+                    </div>
+                  </div>
+
+                  <div className="glass-panel" style={{ padding: "14px 16px" }}>
+                    <div style={{ fontSize: "0.75rem", color: "var(--text-secondary)", fontWeight: 500 }}>En Ruta / Asignados</div>
+                    <div style={{ fontSize: "1.35rem", fontWeight: 700, color: "var(--text-primary)", marginTop: "4px" }}>
+                      {transitCount}
+                    </div>
+                  </div>
+
+                  <div className="glass-panel" style={{ padding: "14px 16px" }}>
+                    <div style={{ fontSize: "0.75rem", color: "var(--text-secondary)", fontWeight: 500 }}>Entregados</div>
+                    <div style={{ fontSize: "1.35rem", fontWeight: 700, color: "var(--text-primary)", marginTop: "4px" }}>
+                      {completedCount}
+                    </div>
+                  </div>
+
+                  <div className="glass-panel" style={{ padding: "14px 16px" }}>
+                    <div style={{ fontSize: "0.75rem", color: "var(--text-secondary)", fontWeight: 500 }}>Total Facturado Envíos</div>
+                    <div style={{ fontSize: "1.35rem", fontWeight: 700, color: "var(--text-primary)", marginTop: "4px" }}>
+                      {formatCurrency(totalShippingSum)}
+                    </div>
+                  </div>
+
+                  <div className="glass-panel" style={{ padding: "14px 16px" }}>
+                    <div style={{ fontSize: "0.75rem", color: "var(--text-secondary)", fontWeight: 500 }}>Mi Comisión (20%)</div>
+                    <div style={{ fontSize: "1.35rem", fontWeight: 700, color: "var(--primary)", marginTop: "4px" }}>
+                      {formatCurrency(totalBrokerCommission)}
+                    </div>
                   </div>
                 </div>
 
-                {/* KPI Cards (Blanco, Negro, Rojo) */}
-                <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))", gap: "16px" }}>
-                  <div className="glass-panel" style={{ padding: "18px 20px", borderRadius: "var(--radius-lg)", borderLeft: "4px solid var(--text-primary)" }}>
-                    <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
-                      <span style={{ fontSize: "0.82rem", color: "var(--text-secondary)", fontWeight: 600 }}>Total de Pedidos</span>
-                      <Package size={18} style={{ color: "var(--text-primary)" }} />
+                {/* SECCIÓN EN VIVO: PEDIDOS ESTABLECIDOS A ENTREGA POR EL CLIENTE */}
+                <div className="glass-panel" style={{ padding: "16px 20px", border: "1px solid var(--border-color)" }}>
+                  <div style={{ display: "flex", flexWrap: "wrap", justifyContent: "space-between", alignItems: "center", gap: "12px", marginBottom: "14px", paddingBottom: "12px", borderBottom: "1px solid var(--border-color)" }}>
+                    <div style={{ display: "flex", alignItems: "center", gap: "10px", flexWrap: "wrap" }}>
+                      <span style={{
+                        width: "10px",
+                        height: "10px",
+                        borderRadius: "50%",
+                        background: "#F7340C",
+                        display: "inline-block"
+                      }} />
+                      <h3 style={{ margin: 0, fontSize: "0.95rem", fontWeight: 700, color: "#0f172a" }}>
+                        Pedidos en Vivo — Establecidos a Entrega por el Cliente ({liveBrokerOrders.length})
+                      </h3>
+                      <span style={{
+                        fontSize: "0.72rem",
+                        padding: "2px 8px",
+                        borderRadius: "4px",
+                        background: unassignedLiveOrders.length > 0 ? "rgba(247, 52, 12, 0.1)" : "#f1f5f9",
+                        color: unassignedLiveOrders.length > 0 ? "#F7340C" : "#475569",
+                        fontWeight: 600
+                      }}>
+                        {unassignedLiveOrders.length} pendientes de asignar conductor
+                      </span>
                     </div>
-                    <div style={{ fontSize: "1.75rem", fontWeight: 800, color: "var(--text-primary)", marginTop: "8px" }}>
-                      {totalOrdersCount}
+
+                    <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
+                      <span style={{ fontSize: "0.75rem", color: "var(--text-secondary)" }}>
+                        Conductores activos disponibles: <strong>{activeBrokerDrivers.length}</strong>
+                      </span>
+                      <button
+                        type="button"
+                        onClick={fetchSaEarningsData}
+                        style={{
+                          padding: "5px 10px",
+                          background: "#ffffff",
+                          border: "1px solid var(--border-color)",
+                          borderRadius: "var(--radius-sm)",
+                          color: "#0f172a",
+                          fontSize: "0.75rem",
+                          fontWeight: 600,
+                          cursor: "pointer"
+                        }}
+                      >
+                        Sincronizar en Vivo
+                      </button>
                     </div>
-                    <span style={{ fontSize: "0.75rem", color: "var(--text-muted)", marginTop: "4px", display: "block" }}>
-                      Histórico global de entregas
-                    </span>
                   </div>
 
-                  <div className="glass-panel" style={{ padding: "18px 20px", borderRadius: "var(--radius-lg)", borderLeft: "4px solid #0f172a" }}>
-                    <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
-                      <span style={{ fontSize: "0.82rem", color: "var(--text-secondary)", fontWeight: 600 }}>Entregados con Éxito</span>
-                      <CheckCircle2 size={18} style={{ color: "#0f172a" }} />
+                  {liveBrokerOrders.length === 0 ? (
+                    <div style={{ padding: "20px", textAlign: "center", color: "var(--text-muted)", fontSize: "0.84rem" }}>
+                      No hay pedidos en vivo pendientes en este momento. Cuando un cliente afiliado registre o establezca un pedido a entrega desde su dashboard, aparecerá aquí automáticamente para que puedas asignarle un conductor activo.
                     </div>
-                    <div style={{ fontSize: "1.75rem", fontWeight: 800, color: "#0f172a", marginTop: "8px" }}>
-                      {completedCount}
-                    </div>
-                    <span style={{ fontSize: "0.75rem", color: "var(--text-muted)", marginTop: "4px", display: "block" }}>
-                      {totalOrdersCount > 0 ? `${Math.round((completedCount / totalOrdersCount) * 100)}% tasa de entrega` : "Sin pedidos aún"}
-                    </span>
-                  </div>
+                  ) : (
+                    <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(320px, 1fr))", gap: "12px" }}>
+                      {liveBrokerOrders.map((del: any) => {
+                        const orderKey = String(del.id);
+                        const currentDriverId = String(del.id_repartidor || del.repartidor_id || del.driver_id || "").trim();
+                        const dDriver = myAssignedDrivers.find(dr => String(dr.id) === currentDriverId);
+                        const dComp = superAdminCompanies.find(c => String(c.idEmpresa).toLowerCase() === String(del.idEmpresa || "").toLowerCase());
+                        const dSucursal = brokerSucursalesList.find(s => String(s.IDSucursal) === String(del.id_sucursal || ""));
+                        const selectedDriverVal = brokerSelectedDriverByOrder[orderKey] ?? "";
+                        const isAssigning = brokerAssigningOrderId === orderKey;
 
-                  <div className="glass-panel" style={{ padding: "18px 20px", borderRadius: "var(--radius-lg)", borderLeft: "4px solid var(--primary)" }}>
-                    <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
-                      <span style={{ fontSize: "0.82rem", color: "var(--text-secondary)", fontWeight: 600 }}>En Ruta / Tránsito</span>
-                      <Truck size={18} style={{ color: "var(--primary)" }} />
-                    </div>
-                    <div style={{ fontSize: "1.75rem", fontWeight: 800, color: "var(--primary)", marginTop: "8px" }}>
-                      {transitCount}
-                    </div>
-                    <span style={{ fontSize: "0.75rem", color: "var(--text-muted)", marginTop: "4px", display: "block" }}>
-                      En camino al cliente
-                    </span>
-                  </div>
+                        return (
+                          <div
+                            key={`live-${orderKey}`}
+                            style={{
+                              padding: "14px",
+                              borderRadius: "6px",
+                              border: !currentDriverId ? "1px solid #F7340C" : "1px solid var(--border-color)",
+                              background: "#ffffff",
+                              display: "flex",
+                              flexDirection: "column",
+                              gap: "10px",
+                              justifyContent: "space-between"
+                            }}
+                          >
+                            <div>
+                              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "8px", marginBottom: "6px" }}>
+                                <span style={{ fontFamily: "var(--font-mono)", fontSize: "0.76rem", fontWeight: 700, color: "#0f172a" }}>
+                                  #{orderKey.slice(0, 10).toUpperCase()}
+                                </span>
+                                <span style={{
+                                  fontSize: "0.68rem",
+                                  padding: "2px 8px",
+                                  borderRadius: "4px",
+                                  fontWeight: 700,
+                                  textTransform: "uppercase",
+                                  background: !currentDriverId ? "#F7340C" : "#0f172a",
+                                  color: "#ffffff"
+                                }}>
+                                  {!currentDriverId ? "Sin Conductor — Por Asignar" : `En Ruta / Asignado`}
+                                </span>
+                              </div>
 
-                  <div className="glass-panel" style={{ padding: "18px 20px", borderRadius: "var(--radius-lg)", borderLeft: "4px solid var(--text-primary)" }}>
-                    <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
-                      <span style={{ fontSize: "0.82rem", color: "var(--text-secondary)", fontWeight: 600 }}>Total Facturado Envíos</span>
-                      <DollarSign size={18} style={{ color: "var(--text-primary)" }} />
-                    </div>
-                    <div style={{ fontSize: "1.75rem", fontWeight: 800, color: "var(--text-primary)", marginTop: "8px" }}>
-                      {formatCurrency(totalShippingSum)}
-                    </div>
-                    <span style={{ fontSize: "0.75rem", color: "var(--text-muted)", marginTop: "4px", display: "block" }}>
-                      Tarifas brutas cobradas
-                    </span>
-                  </div>
+                              <div style={{ fontSize: "0.85rem", fontWeight: 700, color: "#0f172a" }}>
+                                {dComp?.nombreEmpresa || dComp?.Nombre_Empresa || "Empresa Cliente"}
+                                {dSucursal?.NombreSucursal ? ` — ${dSucursal.NombreSucursal}` : ""}
+                              </div>
 
-                  <div className="glass-panel" style={{ padding: "18px 20px", borderRadius: "var(--radius-lg)", borderLeft: "4px solid var(--primary)" }}>
-                    <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
-                      <span style={{ fontSize: "0.82rem", color: "var(--text-secondary)", fontWeight: 600 }}>Mi Comisión (20%)</span>
-                      <TrendingUp size={18} style={{ color: "var(--primary)" }} />
+                              <div style={{ fontSize: "0.8rem", color: "#0f172a", marginTop: "4px", fontWeight: 600 }}>
+                                Cliente: {del.customer || "Cliente Final"} {del.phone ? `(${del.phone})` : ""}
+                              </div>
+                              <div style={{ fontSize: "0.76rem", color: "var(--text-secondary)", marginTop: "2px" }}>
+                                Destino: {del.address || "Dirección de entrega"}
+                              </div>
+
+                              {del.items && (
+                                <div style={{ fontSize: "0.74rem", color: "var(--text-muted)", marginTop: "4px", padding: "6px 8px", background: "#f8fafc", borderRadius: "4px", border: "1px solid var(--border-color)" }}>
+                                  {typeof del.items === "string" ? del.items : JSON.stringify(del.items)}
+                                </div>
+                              )}
+                            </div>
+
+                            <div style={{ borderTop: "1px solid var(--border-color)", paddingTop: "10px", marginTop: "4px" }}>
+                              {!currentDriverId ? (
+                                <div style={{ display: "flex", flexDirection: "column", gap: "6px" }}>
+                                  <label style={{ fontSize: "0.72rem", fontWeight: 700, color: "#0f172a" }}>
+                                    Establecer Conductor Activo:
+                                  </label>
+                                  <div style={{ display: "flex", gap: "6px", alignItems: "center" }}>
+                                    <select
+                                      value={selectedDriverVal}
+                                      onChange={e =>
+                                        setBrokerSelectedDriverByOrder(prev => ({
+                                          ...prev,
+                                          [orderKey]: e.target.value
+                                        }))
+                                      }
+                                      disabled={isAssigning}
+                                      style={{
+                                        flex: 1,
+                                        padding: "6px 8px",
+                                        fontSize: "0.78rem",
+                                        borderRadius: "4px",
+                                        border: "1px solid var(--border-color)",
+                                        background: "#ffffff",
+                                        color: "#0f172a",
+                                        cursor: "pointer"
+                                      }}
+                                    >
+                                      <option value="">Seleccionar conductor activo...</option>
+                                      {activeBrokerDrivers.map(drv => (
+                                        <option key={drv.id} value={String(drv.id)}>
+                                          {drv.name || drv.email} {drv.phone ? `(${drv.phone})` : ""}
+                                        </option>
+                                      ))}
+                                    </select>
+                                    <button
+                                      type="button"
+                                      disabled={!selectedDriverVal || isAssigning}
+                                      onClick={() => handleBrokerAssignDriverToOrder(del, selectedDriverVal)}
+                                      style={{
+                                        padding: "6px 12px",
+                                        background: selectedDriverVal ? "#F7340C" : "#e2e8f0",
+                                        color: selectedDriverVal ? "#ffffff" : "#64748b",
+                                        border: "none",
+                                        borderRadius: "4px",
+                                        fontSize: "0.76rem",
+                                        fontWeight: 700,
+                                        cursor: selectedDriverVal && !isAssigning ? "pointer" : "not-allowed",
+                                        whiteSpace: "nowrap"
+                                      }}
+                                    >
+                                      {isAssigning ? "Asignando..." : "Asignar"}
+                                    </button>
+                                  </div>
+                                </div>
+                              ) : (
+                                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "8px" }}>
+                                  <div style={{ fontSize: "0.76rem", color: "#0f172a" }}>
+                                    <strong>Conductor:</strong> {dDriver?.name || "Conductor Asignado"}
+                                    <div style={{ fontSize: "0.7rem", color: "var(--text-muted)" }}>
+                                      Pedido ya asignado / seleccionado
+                                    </div>
+                                  </div>
+                                  <button
+                                    type="button"
+                                    onClick={() => setSelectedOrderHistoryDetail(del)}
+                                    style={{
+                                      padding: "5px 10px",
+                                      background: "#ffffff",
+                                      border: "1px solid var(--border-color)",
+                                      borderRadius: "4px",
+                                      fontSize: "0.74rem",
+                                      fontWeight: 600,
+                                      color: "#0f172a",
+                                      cursor: "pointer"
+                                    }}
+                                  >
+                                    Ver Detalle
+                                  </button>
+                                </div>
+                              )}
+                            </div>
+                          </div>
+                        );
+                      })}
                     </div>
-                    <div style={{ fontSize: "1.75rem", fontWeight: 800, color: "var(--primary)", marginTop: "8px" }}>
-                      {formatCurrency(totalBrokerCommission)}
-                    </div>
-                    <span style={{ fontSize: "0.75rem", color: "var(--text-muted)", marginTop: "4px", display: "block" }}>
-                      Ganancia calculada del Broker
-                    </span>
-                  </div>
+                  )}
                 </div>
 
                 {/* Filters & Search Bar */}
-                <div className="glass-panel" style={{ padding: "16px 20px", borderRadius: "var(--radius-lg)", display: "flex", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: "12px" }}>
-                  <div style={{ display: "flex", flex: 1, minWidth: "260px", maxWidth: "450px", position: "relative" }}>
-                    <Search size={16} style={{ position: "absolute", left: "12px", top: "50%", transform: "translateY(-50%)", color: "var(--text-muted)" }} />
+                <div className="glass-panel" style={{ padding: "12px 16px", display: "flex", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: "12px" }}>
+                  <div style={{ display: "flex", flex: 1, minWidth: "240px", maxWidth: "400px", position: "relative" }}>
+                    <Search size={15} style={{ position: "absolute", left: "12px", top: "50%", transform: "translateY(-50%)", color: "var(--text-muted)" }} />
                     <input
                       type="text"
                       placeholder="Buscar por código, cliente, dirección o repartidor..."
@@ -11503,10 +13216,10 @@ export default function Dashboard() {
                       onChange={e => setOrderHistorySearch(e.target.value)}
                       style={{
                         width: "100%",
-                        padding: "8px 12px 8px 36px",
-                        borderRadius: "var(--radius-md)",
+                        padding: "7px 12px 7px 34px",
+                        borderRadius: "var(--radius-sm)",
                         border: "1px solid var(--border-color)",
-                        background: "var(--bg-primary)",
+                        background: "#ffffff",
                         color: "var(--text-primary)",
                         fontSize: "0.82rem",
                         outline: "none"
@@ -11514,48 +13227,80 @@ export default function Dashboard() {
                     />
                   </div>
 
-                  <div style={{ display: "flex", gap: "10px", flexWrap: "wrap", alignItems: "center" }}>
-                    <div style={{ display: "flex", alignItems: "center", gap: "6px" }}>
-                      <Filter size={15} style={{ color: "var(--text-muted)" }} />
-                      <select
-                        value={orderHistoryStatusFilter}
-                        onChange={e => setOrderHistoryStatusFilter(e.target.value)}
+                  <div style={{ display: "flex", gap: "8px", flexWrap: "wrap", alignItems: "center" }}>
+                    <div style={{ display: "flex", border: "1px solid var(--border-color)", borderRadius: "var(--radius-sm)", overflow: "hidden" }}>
+                      <button
+                        type="button"
+                        onClick={() => setBrokerOrderViewMode("all")}
                         style={{
-                          padding: "8px 12px",
-                          borderRadius: "var(--radius-md)",
-                          border: "1px solid var(--border-color)",
-                          background: "var(--bg-primary)",
-                          color: "var(--text-primary)",
-                          fontSize: "0.82rem",
-                          fontWeight: 500,
-                          cursor: "pointer",
-                          outline: "none"
+                          padding: "6px 12px",
+                          fontSize: "0.78rem",
+                          fontWeight: 600,
+                          border: "none",
+                          background: brokerOrderViewMode === "all" ? "#0f172a" : "#ffffff",
+                          color: brokerOrderViewMode === "all" ? "#ffffff" : "#0f172a",
+                          cursor: "pointer"
                         }}
                       >
-                        <option value="all">Todos los Estados</option>
-                        <option value="completed">Completadas / Entregadas</option>
-                        <option value="transit">En Tránsito / Ruta</option>
-                        <option value="pending">Pendientes / Recibidas</option>
-                        <option value="cancelled">Canceladas</option>
-                      </select>
+                        Todos ({brokerDeliveries.length})
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setBrokerOrderViewMode("live")}
+                        style={{
+                          padding: "6px 12px",
+                          fontSize: "0.78rem",
+                          fontWeight: 600,
+                          border: "none",
+                          borderLeft: "1px solid var(--border-color)",
+                          background: brokerOrderViewMode === "live" ? "#F7340C" : "#ffffff",
+                          color: brokerOrderViewMode === "live" ? "#ffffff" : "#0f172a",
+                          cursor: "pointer"
+                        }}
+                      >
+                        En Vivo ({liveBrokerOrders.length})
+                      </button>
                     </div>
 
                     <select
-                      value={orderHistoryDriverFilter}
-                      onChange={e => setOrderHistoryDriverFilter(e.target.value)}
+                      value={orderHistoryStatusFilter}
+                      onChange={e => setOrderHistoryStatusFilter(e.target.value)}
                       style={{
-                        padding: "8px 12px",
-                        borderRadius: "var(--radius-md)",
+                        padding: "7px 12px",
+                        borderRadius: "var(--radius-sm)",
                         border: "1px solid var(--border-color)",
-                        background: "var(--bg-primary)",
+                        background: "#ffffff",
                         color: "var(--text-primary)",
-                        fontSize: "0.82rem",
+                        fontSize: "0.8rem",
                         fontWeight: 500,
                         cursor: "pointer",
                         outline: "none"
                       }}
                     >
-                      <option value="all">Todos los Repartidores</option>
+                      <option value="all">Todos los estados</option>
+                      <option value="unassigned">En vivo — Sin conductor asignado</option>
+                      <option value="pending">Pendientes</option>
+                      <option value="transit">En tránsito / Asignados</option>
+                      <option value="completed">Entregados</option>
+                      <option value="cancelled">Cancelados</option>
+                    </select>
+
+                    <select
+                      value={orderHistoryDriverFilter}
+                      onChange={e => setOrderHistoryDriverFilter(e.target.value)}
+                      style={{
+                        padding: "7px 12px",
+                        borderRadius: "var(--radius-sm)",
+                        border: "1px solid var(--border-color)",
+                        background: "#ffffff",
+                        color: "var(--text-primary)",
+                        fontSize: "0.8rem",
+                        fontWeight: 500,
+                        cursor: "pointer",
+                        outline: "none"
+                      }}
+                    >
+                      <option value="all">Todos los repartidores</option>
                       {myAssignedDrivers.map(d => (
                         <option key={d.id} value={String(d.id)}>
                           {d.name || d.email}
@@ -11563,28 +13308,46 @@ export default function Dashboard() {
                       ))}
                     </select>
 
-                    {(orderHistorySearch || orderHistoryStatusFilter !== "all" || orderHistoryDriverFilter !== "all") && (
+                    {(orderHistorySearch || orderHistoryStatusFilter !== "all" || orderHistoryDriverFilter !== "all" || brokerOrderViewMode !== "all") && (
                       <button
                         type="button"
                         onClick={() => {
                           setOrderHistorySearch("");
                           setOrderHistoryStatusFilter("all");
                           setOrderHistoryDriverFilter("all");
+                          setBrokerOrderViewMode("all");
                         }}
                         style={{
-                          padding: "8px 12px",
-                          background: "rgba(0, 0, 0, 0.04)",
+                          padding: "7px 10px",
+                          background: "#f8fafc",
                           border: "1px solid var(--border-color)",
-                          borderRadius: "var(--radius-md)",
+                          borderRadius: "var(--radius-sm)",
                           color: "var(--text-secondary)",
-                          fontSize: "0.8rem",
-                          fontWeight: 600,
+                          fontSize: "0.78rem",
+                          fontWeight: 500,
                           cursor: "pointer"
                         }}
                       >
-                        Limpiar Filtros
+                        Limpiar
                       </button>
                     )}
+
+                    <button
+                      type="button"
+                      onClick={fetchSaEarningsData}
+                      style={{
+                        padding: "7px 12px",
+                        background: "#ffffff",
+                        border: "1px solid var(--border-color)",
+                        borderRadius: "var(--radius-sm)",
+                        color: "var(--text-primary)",
+                        fontSize: "0.8rem",
+                        fontWeight: 600,
+                        cursor: "pointer"
+                      }}
+                    >
+                      Actualizar
+                    </button>
                   </div>
                 </div>
 
@@ -11605,7 +13368,7 @@ export default function Dashboard() {
                           <th>Fecha y Hora</th>
                           <th>Cliente / Destino</th>
                           <th>Empresa Remitente</th>
-                          <th>Repartidor</th>
+                          <th>Repartidor / Asignación</th>
                           <th>Tarifa Envío</th>
                           <th>Comisión Broker (20%)</th>
                           <th>Estado</th>
@@ -11614,11 +13377,16 @@ export default function Dashboard() {
                       </thead>
                       <tbody>
                         {filteredDeliveries.map((del: any) => {
-                          const dDriver = myAssignedDrivers.find(dr => String(dr.id) === String(del.id_repartidor || del.repartidor_id));
-                          const dComp = superAdminCompanies.find(c => String(c.idEmpresa) === String(del.idEmpresa));
+                          const orderKey = String(del.id);
+                          const currentDriverId = String(del.id_repartidor || del.repartidor_id || del.driver_id || "").trim();
+                          const dDriver = myAssignedDrivers.find(dr => String(dr.id) === currentDriverId);
+                          const dComp = superAdminCompanies.find(c => String(c.idEmpresa).toLowerCase() === String(del.idEmpresa || "").toLowerCase());
                           const fee = Number(del.monto_envio) || 0;
                           const comm = fee * 0.20;
                           const cStatus = classifyStatus(del.status);
+                          const canAssignDriver = !currentDriverId && cStatus !== "completed" && cStatus !== "cancelled";
+                          const selectedDriverVal = brokerSelectedDriverByOrder[orderKey] ?? "";
+                          const isAssigning = brokerAssigningOrderId === orderKey;
 
                           return (
                             <tr key={del.id}>
@@ -11638,37 +13406,87 @@ export default function Dashboard() {
                               </td>
                               <td>
                                 <div style={{ fontWeight: 600, fontSize: "0.82rem", color: "var(--text-primary)" }}>
-                                  {dComp?.nombreEmpresa || "Empresa General"}
+                                  {dComp?.nombreEmpresa || dComp?.Nombre_Empresa || "Empresa General"}
                                 </div>
                                 <div style={{ fontSize: "0.7rem", color: "var(--text-muted)" }}>
                                   ID: {del.idEmpresa ? String(del.idEmpresa).slice(0, 8) : "N/A"}
                                 </div>
                               </td>
                               <td>
-                                <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
-                                  <div style={{
-                                    width: "28px",
-                                    height: "28px",
-                                    borderRadius: "50%",
-                                    background: "#0f172a",
-                                    color: "#ffffff",
-                                    display: "flex",
-                                    alignItems: "center",
-                                    justifyContent: "center",
-                                    fontSize: "0.72rem",
-                                    fontWeight: 700
-                                  }}>
-                                    {(dDriver?.name || "R")[0].toUpperCase()}
+                                {canAssignDriver ? (
+                                  <div style={{ display: "flex", alignItems: "center", gap: "6px", minWidth: "210px" }}>
+                                    <select
+                                      value={selectedDriverVal}
+                                      onChange={e =>
+                                        setBrokerSelectedDriverByOrder(prev => ({
+                                          ...prev,
+                                          [orderKey]: e.target.value
+                                        }))
+                                      }
+                                      disabled={isAssigning}
+                                      style={{
+                                        padding: "5px 8px",
+                                        fontSize: "0.75rem",
+                                        borderRadius: "4px",
+                                        border: "1px solid var(--border-color)",
+                                        background: "#ffffff",
+                                        color: "#0f172a",
+                                        flex: 1,
+                                        cursor: "pointer"
+                                      }}
+                                    >
+                                      <option value="">Asignar conductor activo...</option>
+                                      {activeBrokerDrivers.map(drv => (
+                                        <option key={drv.id} value={String(drv.id)}>
+                                          {drv.name || drv.email}
+                                        </option>
+                                      ))}
+                                    </select>
+                                    <button
+                                      type="button"
+                                      disabled={!selectedDriverVal || isAssigning}
+                                      onClick={() => handleBrokerAssignDriverToOrder(del, selectedDriverVal)}
+                                      style={{
+                                        padding: "5px 10px",
+                                        background: selectedDriverVal ? "#F7340C" : "#e2e8f0",
+                                        color: selectedDriverVal ? "#ffffff" : "#64748b",
+                                        border: "none",
+                                        borderRadius: "4px",
+                                        fontSize: "0.72rem",
+                                        fontWeight: 700,
+                                        cursor: selectedDriverVal && !isAssigning ? "pointer" : "not-allowed",
+                                        whiteSpace: "nowrap"
+                                      }}
+                                    >
+                                      {isAssigning ? "..." : "Asignar"}
+                                    </button>
                                   </div>
-                                  <div>
-                                    <div style={{ fontWeight: 600, fontSize: "0.82rem" }}>
-                                      {dDriver?.name || "Sin Asignar"}
+                                ) : (
+                                  <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
+                                    <div style={{
+                                      width: "28px",
+                                      height: "28px",
+                                      borderRadius: "50%",
+                                      background: "#0f172a",
+                                      color: "#ffffff",
+                                      display: "flex",
+                                      alignItems: "center",
+                                      justifyContent: "center",
+                                      fontSize: "0.72rem",
+                                      fontWeight: 700
+                                    }}>
+                                      {(dDriver?.name || "R")[0].toUpperCase()}
                                     </div>
-                                    <div style={{ fontSize: "0.7rem", color: "var(--text-muted)" }}>
-                                      {dDriver?.phone || dDriver?.email || "Conductor"}
+                                    <div>
+                                      <div style={{ fontWeight: 600, fontSize: "0.82rem" }}>
+                                        {dDriver?.name || (currentDriverId ? "Conductor Asignado" : "Sin Asignar")}
+                                      </div>
+                                      <div style={{ fontSize: "0.7rem", color: "var(--text-muted)" }}>
+                                        {dDriver?.phone || dDriver?.email || "Conductor"}
+                                      </div>
                                     </div>
                                   </div>
-                                </div>
+                                )}
                               </td>
                               <td style={{ fontWeight: 700, color: "var(--text-primary)" }}>
                                 {formatCurrency(fee)}
@@ -11749,12 +13567,17 @@ export default function Dashboard() {
                 {/* MODAL: DETALLE DEL PEDIDO / DELIVERY */}
                 {selectedOrderHistoryDetail && (() => {
                   const del = selectedOrderHistoryDetail;
-                  const dDriver = myAssignedDrivers.find(dr => String(dr.id) === String(del.id_repartidor || del.repartidor_id));
-                  const dComp = superAdminCompanies.find(c => String(c.idEmpresa) === String(del.idEmpresa));
+                  const orderKey = String(del.id);
+                  const currentDriverId = String(del.id_repartidor || del.repartidor_id || del.driver_id || "").trim();
+                  const dDriver = myAssignedDrivers.find(dr => String(dr.id) === currentDriverId);
+                  const dComp = superAdminCompanies.find(c => String(c.idEmpresa).toLowerCase() === String(del.idEmpresa || "").toLowerCase());
                   const fee = Number(del.monto_envio) || 0;
                   const comm = fee * 0.20;
                   const driverPay = fee * 0.80;
                   const cStatus = classifyStatus(del.status);
+                  const canAssignInModal = !currentDriverId && cStatus !== "completed" && cStatus !== "cancelled";
+                  const selectedDriverVal = brokerSelectedDriverByOrder[orderKey] ?? "";
+                  const isAssigning = brokerAssigningOrderId === orderKey;
 
                   return (
                     <div style={{
@@ -11856,7 +13679,7 @@ export default function Dashboard() {
                                 <Building size={13} style={{ color: "#0f172a" }} /> Empresa Remitente
                               </div>
                               <div style={{ fontWeight: 700, fontSize: "0.88rem", color: "var(--text-primary)" }}>
-                                {dComp?.nombreEmpresa || "Empresa General"}
+                                {dComp?.nombreEmpresa || dComp?.Nombre_Empresa || "Empresa General"}
                               </div>
                               <div style={{ fontSize: "0.75rem", color: "var(--text-muted)", marginTop: "2px" }}>
                                 ID: {del.idEmpresa ? String(del.idEmpresa).slice(0, 10) : "N/A"}
@@ -11867,12 +13690,61 @@ export default function Dashboard() {
                               <div style={{ fontSize: "0.72rem", fontWeight: 700, textTransform: "uppercase", color: "var(--text-muted)", marginBottom: "6px", display: "flex", alignItems: "center", gap: "5px" }}>
                                 <Truck size={13} style={{ color: "var(--primary)" }} /> Repartidor Asignado
                               </div>
-                              <div style={{ fontWeight: 700, fontSize: "0.88rem", color: "var(--text-primary)" }}>
-                                {dDriver?.name || "Sin Repartidor"}
-                              </div>
-                              <div style={{ fontSize: "0.75rem", color: "var(--text-muted)", marginTop: "2px" }}>
-                                {dDriver?.phone || dDriver?.email || "Sin contacto"}
-                              </div>
+                              {canAssignInModal ? (
+                                <div style={{ display: "flex", flexDirection: "column", gap: "6px", marginTop: "4px" }}>
+                                  <select
+                                    value={selectedDriverVal}
+                                    onChange={e =>
+                                      setBrokerSelectedDriverByOrder(prev => ({
+                                        ...prev,
+                                        [orderKey]: e.target.value
+                                      }))
+                                    }
+                                    disabled={isAssigning}
+                                    style={{
+                                      padding: "6px 8px",
+                                      fontSize: "0.78rem",
+                                      borderRadius: "4px",
+                                      border: "1px solid var(--border-color)",
+                                      background: "#ffffff",
+                                      color: "#0f172a"
+                                    }}
+                                  >
+                                    <option value="">Seleccionar conductor activo...</option>
+                                    {activeBrokerDrivers.map(drv => (
+                                      <option key={drv.id} value={String(drv.id)}>
+                                        {drv.name || drv.email}
+                                      </option>
+                                    ))}
+                                  </select>
+                                  <button
+                                    type="button"
+                                    disabled={!selectedDriverVal || isAssigning}
+                                    onClick={() => handleBrokerAssignDriverToOrder(del, selectedDriverVal)}
+                                    style={{
+                                      padding: "6px 10px",
+                                      background: selectedDriverVal ? "#F7340C" : "#e2e8f0",
+                                      color: selectedDriverVal ? "#ffffff" : "#64748b",
+                                      border: "none",
+                                      borderRadius: "4px",
+                                      fontSize: "0.75rem",
+                                      fontWeight: 700,
+                                      cursor: selectedDriverVal && !isAssigning ? "pointer" : "not-allowed"
+                                    }}
+                                  >
+                                    {isAssigning ? "Asignando..." : "Asignar Conductor Activo"}
+                                  </button>
+                                </div>
+                              ) : (
+                                <>
+                                  <div style={{ fontWeight: 700, fontSize: "0.88rem", color: "var(--text-primary)" }}>
+                                    {dDriver?.name || (currentDriverId ? "Conductor Asignado" : "Sin Repartidor")}
+                                  </div>
+                                  <div style={{ fontSize: "0.75rem", color: "var(--text-muted)", marginTop: "2px" }}>
+                                    {dDriver?.phone || dDriver?.email || "Sin contacto"}
+                                  </div>
+                                </>
+                              )}
                             </div>
                           </div>
 
@@ -11945,16 +13817,16 @@ export default function Dashboard() {
             );
           })()}
 
-{/* TAB: BROKER - GESTIÓN DE SUCURSALES Y TARIFAS */}
+{/* TAB: BROKER - GESTIÓN DE NEGOCIOS, SUCURSALES Y TARIFAS */}
            {activeTab === "broker-companies" && isBroker && (() => {
              const loggedBroker = brokersList.find(b => 
                (currentUserEmail && b.email?.toLowerCase() === currentUserEmail.toLowerCase()) ||
               (currentUserName && b.name?.toLowerCase() === currentUserName.toLowerCase())
             ) || brokersList[0];
  
-            const assignedCompanyIds: string[] = (loggedBroker?.empresas_asociadas || []).map((id: string) => String(id).trim());
+            const assignedCompanyIds: string[] = getBrokerAssignedCompanyIds(loggedBroker);
             const myCompanies = superAdminCompanies.filter(c => 
-              assignedCompanyIds.some(aId => aId.toLowerCase() === String(c.idEmpresa || "").toLowerCase())
+              assignedCompanyIds.length === 0 || assignedCompanyIds.some(aId => aId.toLowerCase() === String(c.idEmpresa || "").toLowerCase())
             );
 
             // Filter sucursales that belong to assigned companies (or all if broker has no specific filter)
@@ -11987,59 +13859,691 @@ export default function Dashboard() {
               return true;
             });
 
-            // Companies without any sucursal registered in Sucursales table
-            const companiesWithoutSucursales = myCompanies.filter(c => {
-              return !brokerSucursales.some(s => 
-                String(s.IDEmpresa || "").toLowerCase() === String(c.idEmpresa).toLowerCase()
-              );
-            });
-
             return (
-              <div style={{ display: "flex", flexDirection: "column", gap: "24px" }}>
-                {/* Header panel */}
-                <div className="glass-panel" style={{ padding: "18px 24px", borderRadius: "var(--radius-lg)", display: "flex", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: "16px" }}>
-                  <div>
-                    <h2 style={{ fontSize: "1.25rem", fontWeight: 700, margin: 0, color: "var(--text-primary)", display: "flex", alignItems: "center", gap: "8px" }}>
-                      <Store size={22} style={{ color: "var(--primary)" }} /> Sucursales y Tarifas de la Red
-                    </h2>
-                    <p style={{ margin: "4px 0 0", fontSize: "0.85rem", color: "var(--text-secondary)" }}>
-                      Supervisión y configuración de ubicación, Google Maps, fotografías y tarifas de envío por cada sucursal.
-                    </p>
+              <div style={{ display: "flex", flexDirection: "column", gap: "16px" }}>
+                {/* SECCIÓN 1: NEGOCIOS AFILIADOS AL BROKER */}
+                <div className="glass-panel" style={{ padding: "18px 20px" }}>
+                  <div style={{ display: "flex", flexWrap: "wrap", justifyContent: "space-between", alignItems: "center", gap: "12px", marginBottom: "14px", borderBottom: "1px solid var(--border-color)", paddingBottom: "12px" }}>
+                    <div>
+                      <h3 style={{ margin: 0, fontSize: "0.98rem", fontWeight: 600, color: "var(--text-primary)" }}>
+                        Negocios Afiliados ({myCompanies.length})
+                      </h3>
+                    </div>
+                    <div style={{ display: "flex", gap: "8px", flexWrap: "wrap", alignItems: "center" }}>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          fetchBrokerSucursales();
+                          fetchSaCompanies();
+                          fetchBrokers();
+                        }}
+                        style={{
+                          padding: "7px 12px",
+                          background: "#ffffff",
+                          border: "1px solid var(--border-color)",
+                          borderRadius: "var(--radius-sm)",
+                          color: "var(--text-primary)",
+                          fontSize: "0.78rem",
+                          fontWeight: 600,
+                          cursor: "pointer"
+                        }}
+                      >
+                        Actualizar
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleOpenBrokerCompanyModal("affiliate")}
+                        style={{
+                          padding: "7px 12px",
+                          background: "#ffffff",
+                          border: "1px solid var(--border-color)",
+                          borderRadius: "var(--radius-sm)",
+                          color: "var(--text-primary)",
+                          fontSize: "0.78rem",
+                          fontWeight: 600,
+                          cursor: "pointer"
+                        }}
+                      >
+                        Vincular Existente
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleOpenBrokerCompanyModal("create")}
+                        style={{
+                          padding: "7px 12px",
+                          background: "#0f172a",
+                          border: "none",
+                          borderRadius: "var(--radius-sm)",
+                          color: "#ffffff",
+                          fontSize: "0.78rem",
+                          fontWeight: 600,
+                          cursor: "pointer",
+                          display: "inline-flex",
+                          alignItems: "center",
+                          gap: "5px"
+                        }}
+                      >
+                        <Plus size={13} /> Nuevo Negocio
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const defaultComp = myCompanies[0];
+                          handleOpenBrokerPosStaffModal(defaultComp ? defaultComp.idEmpresa : "");
+                        }}
+                        style={{
+                          padding: "7px 12px",
+                          background: "#ffffff",
+                          border: "1px solid #0f172a",
+                          borderRadius: "var(--radius-sm)",
+                          color: "#0f172a",
+                          fontSize: "0.78rem",
+                          fontWeight: 600,
+                          cursor: "pointer",
+                          display: "inline-flex",
+                          alignItems: "center",
+                          gap: "5px"
+                        }}
+                      >
+                        <UserPlus size={13} /> + Cuenta POS / Personal
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const defaultComp = myCompanies[0];
+                          handleOpenCreateSucursalForCompany(
+                            defaultComp ? defaultComp.idEmpresa : "",
+                            defaultComp ? (defaultComp.NombreEmpresa || defaultComp.Nombre_Empresa) : ""
+                          );
+                        }}
+                        style={{
+                          padding: "7px 12px",
+                          background: "var(--primary)",
+                          border: "none",
+                          borderRadius: "var(--radius-sm)",
+                          color: "#ffffff",
+                          fontSize: "0.78rem",
+                          fontWeight: 600,
+                          cursor: "pointer",
+                          display: "inline-flex",
+                          alignItems: "center",
+                          gap: "5px"
+                        }}
+                      >
+                        <Plus size={13} /> Nueva Sucursal
+                      </button>
+                    </div>
                   </div>
-                  <div style={{ display: "flex", gap: "10px", alignItems: "center" }}>
-                    <span style={{ background: "rgba(0, 0, 0, 0.04)", color: "var(--text-primary)", padding: "6px 14px", borderRadius: "var(--radius-md)", fontSize: "0.82rem", fontWeight: 600 }}>
-                      {brokerSucursales.length} sucursales activas • {assignedCompanyIds.length} empresas
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        fetchBrokerSucursales();
-                        fetchSaCompanies();
-                      }}
-                      style={{
-                        padding: "8px 14px",
-                        background: "var(--primary)",
-                        border: "none",
-                        borderRadius: "var(--radius-md)",
-                        color: "#ffffff",
-                        fontSize: "0.82rem",
-                        fontWeight: 600,
-                        cursor: "pointer",
-                        boxShadow: "0 2px 4px rgba(247, 52, 12, 0.25)"
-                      }}
-                    >
-                      Actualizar
-                    </button>
-                  </div>
+
+                  {myCompanies.length > 0 ? (
+                    <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(320px, 1fr))", gap: "12px" }}>
+                      {myCompanies.map(comp => {
+                        const compBranchesCount = brokerSucursales.filter(
+                          s => String(s.IDEmpresa || "").toLowerCase() === String(comp.idEmpresa || "").toLowerCase()
+                        ).length;
+                        const compPhones = Array.isArray(comp.TelefonosEmpresa) ? comp.TelefonosEmpresa : [];
+                        const compInAtencion = isCompanyMarkedAtencion(comp);
+
+                        return (
+                          <div
+                            key={comp.idEmpresa}
+                            style={{
+                              padding: "14px 16px",
+                              borderRadius: "var(--radius-sm)",
+                              border: compInAtencion
+                                ? "1px solid var(--primary)"
+                                : brokerSucursalCompanyFilter === comp.idEmpresa
+                                  ? "1px solid #0f172a"
+                                  : "1px solid var(--border-color)",
+                              background: compInAtencion
+                                ? "rgba(247, 52, 12, 0.03)"
+                                : "#ffffff",
+                              display: "flex",
+                              flexDirection: "column",
+                              justifyContent: "space-between",
+                              gap: "12px"
+                            }}
+                          >
+                            <div style={{ display: "flex", gap: "12px", alignItems: "flex-start" }}>
+                              {comp.logoEmpresa || comp.foto_empresa ? (
+                                <img
+                                  src={comp.logoEmpresa || comp.foto_empresa}
+                                  alt={comp.NombreEmpresa}
+                                  style={{
+                                    width: "42px",
+                                    height: "42px",
+                                    borderRadius: "6px",
+                                    objectFit: "cover",
+                                    border: "1px solid var(--border-color)",
+                                    flexShrink: 0,
+                                    background: "#ffffff"
+                                  }}
+                                />
+                              ) : (
+                                <div style={{
+                                  width: "42px",
+                                  height: "42px",
+                                  borderRadius: "6px",
+                                  background: "#0f172a",
+                                  color: "#ffffff",
+                                  display: "flex",
+                                  alignItems: "center",
+                                  justifyContent: "center",
+                                  fontWeight: 600,
+                                  fontSize: "0.95rem",
+                                  flexShrink: 0
+                                }}>
+                                  {(comp.NombreEmpresa || comp.Nombre_Empresa || "N").charAt(0).toUpperCase()}
+                                </div>
+                              )}
+                              <div style={{ flex: 1, minWidth: 0 }}>
+                                <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "6px", flexWrap: "wrap" }}>
+                                  <h4 style={{ margin: 0, fontSize: "0.92rem", fontWeight: 600, color: "var(--text-primary)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                                    {comp.NombreEmpresa || comp.Nombre_Empresa || comp.idEmpresa}
+                                  </h4>
+                                  <div style={{ display: "flex", alignItems: "center", gap: "6px", flexWrap: "wrap" }}>
+                                    <span style={{
+                                      fontSize: "0.68rem",
+                                      fontWeight: 600,
+                                      padding: "2px 6px",
+                                      borderRadius: "4px",
+                                      background: compInAtencion ? "var(--primary)" : "#f1f5f9",
+                                      color: compInAtencion ? "#ffffff" : "var(--text-primary)",
+                                      whiteSpace: "nowrap"
+                                    }}>
+                                      {compInAtencion ? "Atención" : "Activo"}
+                                    </span>
+                                    <span style={{
+                                      fontSize: "0.68rem",
+                                      fontWeight: 600,
+                                      padding: "2px 6px",
+                                      borderRadius: "4px",
+                                      background: "rgba(247, 52, 12, 0.08)",
+                                      color: "var(--primary)",
+                                      whiteSpace: "nowrap"
+                                    }}>
+                                      {getCompanyModalityInfo(comp).label}
+                                    </span>
+                                    <span style={{
+                                      fontSize: "0.68rem",
+                                      fontWeight: 500,
+                                      padding: "2px 6px",
+                                      borderRadius: "4px",
+                                      background: "#f1f5f9",
+                                      color: "var(--text-secondary)",
+                                      whiteSpace: "nowrap"
+                                    }}>
+                                      {compBranchesCount} {compBranchesCount === 1 ? "sucursal" : "sucursales"}
+                                    </span>
+                                  </div>
+                                </div>
+                                <div style={{ fontSize: "0.75rem", color: "var(--text-secondary)", marginTop: "3px" }}>
+                                  {comp.DireccionEmpresa || "Sin dirección especificada"}
+                                </div>
+                                {compInAtencion && (
+                                  <div style={{ marginTop: "6px", padding: "5px 8px", borderRadius: "4px", background: "rgba(247, 52, 12, 0.08)", color: "var(--primary)", fontSize: "0.72rem", fontWeight: 500 }}>
+                                    Marcado en Atención para revisión del Super Administrador.
+                                  </div>
+                                )}
+                                <div style={{ display: "flex", flexWrap: "wrap", gap: "10px", marginTop: "4px", fontSize: "0.72rem", color: "var(--text-muted)" }}>
+                                  {comp.mailEmpresa && <span>{comp.mailEmpresa}</span>}
+                                  {compPhones[0] && <span>{compPhones[0]}</span>}
+                                </div>
+                              </div>
+                            </div>
+
+                            {/* Botones de acción del negocio */}
+                            <div style={{ display: "flex", flexWrap: "wrap", gap: "6px", paddingTop: "10px", borderTop: "1px solid var(--border-color)", justifyContent: "space-between", alignItems: "center" }}>
+                              <button
+                                type="button"
+                                onClick={() => handleOpenCreateSucursalForCompany(comp.idEmpresa, comp.NombreEmpresa || comp.Nombre_Empresa)}
+                                style={{
+                                  padding: "6px 10px",
+                                  background: "#0f172a",
+                                  border: "none",
+                                  borderRadius: "var(--radius-sm)",
+                                  color: "#ffffff",
+                                  fontSize: "0.74rem",
+                                  fontWeight: 600,
+                                  cursor: "pointer",
+                                  display: "inline-flex",
+                                  alignItems: "center",
+                                  gap: "4px"
+                                }}
+                              >
+                                <Plus size={12} /> + Añadir Sucursal
+                              </button>
+
+                              <div style={{ display: "flex", gap: "6px", flexWrap: "wrap" }}>
+                                <button
+                                  type="button"
+                                  onClick={() => handleOpenBrokerPosStaffModal(comp.idEmpresa)}
+                                  style={{
+                                    padding: "6px 10px",
+                                    background: "#ffffff",
+                                    border: "1px solid var(--border-color)",
+                                    borderRadius: "var(--radius-sm)",
+                                    color: "#0f172a",
+                                    fontSize: "0.74rem",
+                                    fontWeight: 600,
+                                    cursor: "pointer",
+                                    display: "inline-flex",
+                                    alignItems: "center",
+                                    gap: "4px"
+                                  }}
+                                >
+                                  <UserPlus size={12} style={{ color: "var(--primary)" }} /> + Cuenta POS
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setBrokerSelectedWebCompanyId(comp.idEmpresa);
+                                    loadWebCustomization(comp.idEmpresa);
+                                    setActiveTab("broker-client-customization");
+                                  }}
+                                  style={{
+                                    padding: "6px 10px",
+                                    background: "#ffffff",
+                                    border: "1px solid var(--border-color)",
+                                    borderRadius: "var(--radius-sm)",
+                                    color: "var(--text-primary)",
+                                    fontSize: "0.74rem",
+                                    fontWeight: 600,
+                                    cursor: "pointer",
+                                    display: "inline-flex",
+                                    alignItems: "center",
+                                    gap: "4px"
+                                  }}
+                                >
+                                  <Globe size={12} style={{ color: "var(--primary)" }} /> Personalizar Web
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => handleOpenBrokerCompanyModal("edit", comp)}
+                                  style={{
+                                    padding: "6px 10px",
+                                    background: "#ffffff",
+                                    border: "1px solid var(--border-color)",
+                                    borderRadius: "var(--radius-sm)",
+                                    color: "var(--text-primary)",
+                                    fontSize: "0.74rem",
+                                    fontWeight: 600,
+                                    cursor: "pointer",
+                                    display: "inline-flex",
+                                    alignItems: "center",
+                                    gap: "4px"
+                                  }}
+                                >
+                                  <Edit2 size={12} /> Editar
+                                </button>
+                                {compInAtencion ? (
+                                  <button
+                                    type="button"
+                                    onClick={() => handleRestoreFromAtencion("empresa", comp)}
+                                    title="Quitar marca de Atención y reactivar negocio"
+                                    style={{
+                                      padding: "6px 10px",
+                                      background: "#0f172a",
+                                      border: "none",
+                                      borderRadius: "var(--radius-sm)",
+                                      color: "#ffffff",
+                                      fontSize: "0.74rem",
+                                      fontWeight: 600,
+                                      cursor: "pointer",
+                                      display: "inline-flex",
+                                      alignItems: "center",
+                                      gap: "4px"
+                                    }}
+                                  >
+                                    <CheckCircle2 size={12} /> Quitar Atención
+                                  </button>
+                                ) : (
+                                  <button
+                                    type="button"
+                                    onClick={() => handleRequestDisaffiliateCompany(comp.idEmpresa, comp.NombreEmpresa || comp.Nombre_Empresa, loggedBroker?.id || "")}
+                                    title="Marcar negocio en estado Atención para eliminar (requiere contraseña)"
+                                    style={{
+                                      padding: "6px 10px",
+                                      background: "rgba(247, 52, 12, 0.08)",
+                                      border: "1px solid rgba(247, 52, 12, 0.25)",
+                                      borderRadius: "var(--radius-sm)",
+                                      color: "var(--primary)",
+                                      fontSize: "0.74rem",
+                                      fontWeight: 600,
+                                      cursor: "pointer",
+                                      display: "inline-flex",
+                                      alignItems: "center",
+                                      gap: "4px"
+                                    }}
+                                  >
+                                    <AlertCircle size={12} /> Marcar Atención (Baja)
+                                  </button>
+                                )}
+                              </div>
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  ) : (
+                    <div style={{ padding: "24px", textAlign: "center", background: "rgba(0,0,0,0.02)", borderRadius: "var(--radius-md)", color: "var(--text-muted)", fontSize: "0.85rem" }}>
+                      No tienes negocios afiliados todavía. Haz clic en <strong>Crear Nuevo Negocio</strong> o <strong>Vincular Negocio Existente</strong> para comenzar.
+                    </div>
+                  )}
                 </div>
 
-                {/* Search and Company filter bar */}
+                {/* SECCIÓN: CUENTAS DE PERSONAL Y PUNTO DE VENTA (SUPABASE AUTH RÁPIDO) */}
+                {(() => {
+                  const myCompanyPosStaff = brokerPosStaffList.filter(u => {
+                    const uEmp = String(u.IDEmpresa || u.idEmpresa || "").trim().toLowerCase();
+                    const uRol = String(u.Rol || "").toLowerCase();
+                    if (uRol.includes("broker") || uRol === "repartidor" || u.superAdmin === true) return false;
+                    if (assignedCompanyIds.length === 0) return Boolean(uEmp);
+                    return assignedCompanyIds.some(cId => cId.toLowerCase() === uEmp);
+                  });
+
+                  return (
+                    <div className="glass-panel" style={{ padding: "18px 20px" }}>
+                      <div style={{ display: "flex", flexWrap: "wrap", justifyContent: "space-between", alignItems: "center", gap: "12px", marginBottom: "12px", paddingBottom: "10px", borderBottom: "1px solid var(--border-color)" }}>
+                        <div>
+                          <h3 style={{ margin: 0, fontSize: "0.95rem", fontWeight: 700, color: "#0f172a" }}>
+                            Cuentas de Personal / Punto de Venta ({myCompanyPosStaff.length})
+                          </h3>
+                          <p style={{ margin: "2px 0 0", fontSize: "0.76rem", color: "var(--text-secondary)" }}>
+                            Cuentas autenticadas en Supabase sin requisitos adicionales para que tus clientes gestionen su Punto de Venta.
+                          </p>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const defaultComp = myCompanies[0];
+                            handleOpenBrokerPosStaffModal(defaultComp ? defaultComp.idEmpresa : "");
+                          }}
+                          style={{
+                            padding: "7px 14px",
+                            background: "#F7340C",
+                            color: "#ffffff",
+                            border: "none",
+                            borderRadius: "var(--radius-sm)",
+                            fontSize: "0.78rem",
+                            fontWeight: 700,
+                            cursor: "pointer",
+                            display: "inline-flex",
+                            alignItems: "center",
+                            gap: "6px"
+                          }}
+                        >
+                          <UserPlus size={14} /> Crear Cuenta de Personal (POS)
+                        </button>
+                      </div>
+
+                      {myCompanyPosStaff.length === 0 ? (
+                        <div style={{ padding: "16px", textAlign: "center", color: "var(--text-muted)", fontSize: "0.82rem" }}>
+                          Aún no hay cuentas de personal registradas para tus negocios afiliados. Haz clic en <strong>Crear Cuenta de Personal (POS)</strong> para crear un acceso rápido.
+                        </div>
+                      ) : (
+                        <div className={styles.tableWrapper}>
+                          <table className={styles.table}>
+                            <thead>
+                              <tr>
+                                <th>Operador / Nombre</th>
+                                <th>Correo de Acceso (Supabase)</th>
+                                <th>Negocio Asignado</th>
+                                <th>Rol / Acceso</th>
+                              </tr>
+                            </thead>
+                            <tbody>
+                              {myCompanyPosStaff.map((u: any) => {
+                                const comp = superAdminCompanies.find(
+                                  c => String(c.idEmpresa).toLowerCase() === String(u.IDEmpresa || "").toLowerCase()
+                                );
+                                return (
+                                  <tr key={u.IDUser || u.mail}>
+                                    <td style={{ fontWeight: 600, fontSize: "0.82rem", color: "#0f172a" }}>
+                                      {u.name || "Operador POS"}
+                                    </td>
+                                    <td style={{ fontSize: "0.82rem", color: "var(--text-secondary)" }}>
+                                      {u.mail}
+                                    </td>
+                                    <td style={{ fontSize: "0.82rem", fontWeight: 600, color: "#0f172a" }}>
+                                      {comp ? (comp.NombreEmpresa || comp.Nombre_Empresa) : (u.IDEmpresa || "Negocio")}
+                                    </td>
+                                    <td>
+                                      <span style={{
+                                        fontSize: "0.72rem",
+                                        padding: "2px 8px",
+                                        borderRadius: "4px",
+                                        fontWeight: 600,
+                                        background: "#f1f5f9",
+                                        color: "#0f172a"
+                                      }}>
+                                        {u.Rol || "Punto de Venta"}
+                                      </span>
+                                    </td>
+                                  </tr>
+                                );
+                              })}
+                            </tbody>
+                          </table>
+                        </div>
+                      )}
+                    </div>
+                  );
+                })()}
+
+                {/* MODAL: CREAR CUENTA RÁPIDA DE PERSONAL / PUNTO DE VENTA (SUPABASE AUTH) */}
+                {brokerPosStaffModalOpen && (
+                  <div style={{
+                    position: "fixed",
+                    top: 0,
+                    left: 0,
+                    width: "100%",
+                    height: "100%",
+                    background: "rgba(15, 23, 42, 0.55)",
+                    display: "flex",
+                    alignItems: "center",
+                    justifyContent: "center",
+                    zIndex: 1100,
+                    padding: "16px"
+                  }}>
+                    <div style={{
+                      width: "100%",
+                      maxWidth: "460px",
+                      background: "#ffffff",
+                      borderRadius: "8px",
+                      border: "1px solid var(--border-color)",
+                      boxShadow: "0 10px 25px rgba(15, 23, 42, 0.15)",
+                      overflow: "hidden"
+                    }}>
+                      <div style={{
+                        padding: "16px 20px",
+                        background: "#0f172a",
+                        color: "#ffffff",
+                        display: "flex",
+                        justifyContent: "space-between",
+                        alignItems: "center"
+                      }}>
+                        <div>
+                          <h3 style={{ margin: 0, fontSize: "0.98rem", fontWeight: 700, color: "#ffffff" }}>
+                            Crear Cuenta de Personal (Punto de Venta)
+                          </h3>
+                          <p style={{ margin: "2px 0 0", fontSize: "0.74rem", color: "rgba(255,255,255,0.75)" }}>
+                            Autenticada en Supabase — Acceso directo al Punto de Venta
+                          </p>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => setBrokerPosStaffModalOpen(false)}
+                          style={{ background: "transparent", border: "none", color: "#ffffff", fontSize: "1.1rem", cursor: "pointer" }}
+                        >
+                          ✕
+                        </button>
+                      </div>
+
+                      <form onSubmit={handleBrokerCreatePosStaff} style={{ padding: "20px", display: "flex", flexDirection: "column", gap: "14px" }}>
+                        {brokerPosStaffError && (
+                          <div style={{ padding: "10px 12px", borderRadius: "6px", background: "rgba(247, 52, 12, 0.08)", border: "1px solid rgba(247, 52, 12, 0.25)", color: "#F7340C", fontSize: "0.8rem", fontWeight: 600 }}>
+                            {brokerPosStaffError}
+                          </div>
+                        )}
+                        {brokerPosStaffSuccess && (
+                          <div style={{ padding: "10px 12px", borderRadius: "6px", background: "#f8fafc", border: "1px solid #0f172a", color: "#0f172a", fontSize: "0.8rem", fontWeight: 600 }}>
+                            {brokerPosStaffSuccess}
+                          </div>
+                        )}
+
+                        <div className={styles.formGroup} style={{ margin: 0 }}>
+                          <label className={styles.inputLabel}>Negocio / Empresa Afiliada *</label>
+                          <select
+                            required
+                            className={styles.formInput}
+                            value={brokerPosStaffCompanyId}
+                            onChange={e => setBrokerPosStaffCompanyId(e.target.value)}
+                          >
+                            <option value="">Selecciona el negocio...</option>
+                            {myCompanies.map(comp => (
+                              <option key={comp.idEmpresa} value={comp.idEmpresa}>
+                                {comp.NombreEmpresa || comp.Nombre_Empresa}
+                              </option>
+                            ))}
+                          </select>
+                        </div>
+
+                        <div className={styles.formGroup} style={{ margin: 0 }}>
+                          <label className={styles.inputLabel}>Correo Electrónico de Acceso *</label>
+                          <input
+                            type="email"
+                            required
+                            placeholder="Ej. caja@negocio.com"
+                            className={styles.formInput}
+                            value={brokerPosStaffEmail}
+                            onChange={e => setBrokerPosStaffEmail(e.target.value)}
+                          />
+                        </div>
+
+                        <div className={styles.formGroup} style={{ margin: 0 }}>
+                          <label className={styles.inputLabel}>Contraseña (mín. 6 caracteres) *</label>
+                          <div style={{ display: "flex", gap: "6px" }}>
+                            <input
+                              type={showBrokerPosStaffPassword ? "text" : "password"}
+                              required
+                              minLength={6}
+                              placeholder="Contraseña de acceso"
+                              className={styles.formInput}
+                              style={{ flex: 1 }}
+                              value={brokerPosStaffPassword}
+                              onChange={e => setBrokerPosStaffPassword(e.target.value)}
+                            />
+                            <button
+                              type="button"
+                              onClick={() => setShowBrokerPosStaffPassword(prev => !prev)}
+                              style={{
+                                padding: "0 10px",
+                                background: "#f8fafc",
+                                border: "1px solid var(--border-color)",
+                                borderRadius: "6px",
+                                fontSize: "0.75rem",
+                                fontWeight: 600,
+                                color: "#0f172a",
+                                cursor: "pointer"
+                              }}
+                            >
+                              {showBrokerPosStaffPassword ? "Ocultar" : "Ver"}
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                const randomPass = "Pos" + Math.floor(100000 + Math.random() * 900000);
+                                setBrokerPosStaffPassword(randomPass);
+                                setShowBrokerPosStaffPassword(true);
+                              }}
+                              style={{
+                                padding: "0 10px",
+                                background: "#0f172a",
+                                border: "none",
+                                borderRadius: "6px",
+                                fontSize: "0.75rem",
+                                fontWeight: 600,
+                                color: "#ffffff",
+                                cursor: "pointer"
+                              }}
+                            >
+                              Generar
+                            </button>
+                          </div>
+                        </div>
+
+                        <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "10px" }}>
+                          <div className={styles.formGroup} style={{ margin: 0 }}>
+                            <label className={styles.inputLabel}>Nombre / Alias (Opcional)</label>
+                            <input
+                              type="text"
+                              placeholder="Ej. Caja Principal"
+                              className={styles.formInput}
+                              value={brokerPosStaffName}
+                              onChange={e => setBrokerPosStaffName(e.target.value)}
+                            />
+                          </div>
+
+                          <div className={styles.formGroup} style={{ margin: 0 }}>
+                            <label className={styles.inputLabel}>Rol</label>
+                            <select
+                              className={styles.formInput}
+                              value={brokerPosStaffRole}
+                              onChange={e => setBrokerPosStaffRole(e.target.value)}
+                            >
+                              <option value="Punto de Venta">Punto de Venta (POS)</option>
+                              <option value="Administrador">Administrador</option>
+                            </select>
+                          </div>
+                        </div>
+
+                        <div style={{ display: "flex", justifyContent: "flex-end", gap: "8px", marginTop: "6px", paddingTop: "12px", borderTop: "1px solid var(--border-color)" }}>
+                          <button
+                            type="button"
+                            onClick={() => setBrokerPosStaffModalOpen(false)}
+                            style={{
+                              padding: "8px 14px",
+                              background: "#ffffff",
+                              border: "1px solid var(--border-color)",
+                              borderRadius: "6px",
+                              fontSize: "0.8rem",
+                              fontWeight: 600,
+                              color: "#0f172a",
+                              cursor: "pointer"
+                            }}
+                          >
+                            Cerrar
+                          </button>
+                          <button
+                            type="submit"
+                            disabled={brokerPosStaffLoading}
+                            style={{
+                              padding: "8px 16px",
+                              background: "#F7340C",
+                              border: "none",
+                              borderRadius: "6px",
+                              fontSize: "0.8rem",
+                              fontWeight: 700,
+                              color: "#ffffff",
+                              cursor: brokerPosStaffLoading ? "not-allowed" : "pointer"
+                            }}
+                          >
+                            {brokerPosStaffLoading ? "Creando cuenta..." : "Crear Cuenta en Supabase"}
+                          </button>
+                        </div>
+                      </form>
+                    </div>
+                  </div>
+                )}
+
+                {/* Search and Company filter bar for Sucursales */}
                 <div className="glass-panel" style={{ padding: "16px 20px", borderRadius: "var(--radius-lg)", display: "flex", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: "12px" }}>
                   <div style={{ display: "flex", flex: 1, minWidth: "260px", maxWidth: "450px", position: "relative" }}>
                     <Search size={16} style={{ position: "absolute", left: "12px", top: "50%", transform: "translateY(-50%)", color: "var(--text-muted)" }} />
                     <input
                       type="text"
-                      placeholder="Buscar por nombre de sucursal, dirección o empresa..."
+                      placeholder="Buscar por nombre de sucursal, dirección o negocio..."
                       value={brokerSucursalSearch}
                       onChange={e => setBrokerSucursalSearch(e.target.value)}
                       style={{
@@ -12073,7 +14577,7 @@ export default function Dashboard() {
                           outline: "none"
                         }}
                       >
-                        <option value="all">Todas las Empresas ({assignedCompanyIds.length})</option>
+                        <option value="all">Todos los Negocios ({myCompanies.length})</option>
                         {myCompanies.map(c => (
                           <option key={c.idEmpresa} value={c.idEmpresa}>
                             {c.NombreEmpresa || c.Nombre_Empresa || c.idEmpresa}
@@ -12122,6 +14626,8 @@ export default function Dashboard() {
                       try { rawTarifas = JSON.parse(rawTarifas); } catch { rawTarifas = []; }
                     }
                     if (!Array.isArray(rawTarifas)) rawTarifas = [];
+                    const visibleTarifas = rawTarifas.filter((t: any) => !t?.estado_atencion && t?.status !== "Atención");
+                    const sucInAtencion = isSucursalMarkedAtencion(s);
  
                      return (
                       <div 
@@ -12133,19 +14639,19 @@ export default function Dashboard() {
                           display: "flex", 
                           flexDirection: "column", 
                           gap: "16px",
-                          border: "1px solid var(--border-color)",
-                          background: "#ffffff",
+                          border: sucInAtencion ? "2px solid var(--primary)" : "1px solid var(--border-color)",
+                          background: sucInAtencion ? "rgba(247, 52, 12, 0.02)" : "#ffffff",
                           boxShadow: "0 2px 8px rgba(0, 0, 0, 0.04)"
                         }}
                       >
                         {/* Sucursal Title & Company Badge */}
-                        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: "12px", borderBottom: "1px solid var(--border-color)", paddingBottom: "14px" }}>
+                        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: "12px", borderBottom: "1px solid var(--border-color)", paddingBottom: "14px", flexWrap: "wrap" }}>
                           <div style={{ display: "flex", gap: "12px", alignItems: "center" }}>
                             <div style={{
                               width: "44px",
                               height: "44px",
                               borderRadius: "var(--radius-md)",
-                              background: "#0f172a",
+                              background: sucInAtencion ? "var(--primary)" : "#0f172a",
                               color: "#ffffff",
                               display: "flex",
                               alignItems: "center",
@@ -12155,10 +14661,23 @@ export default function Dashboard() {
                               <Store size={22} style={{ color: "#ffffff" }} />
                             </div>
                             <div>
-                              <h3 style={{ margin: 0, fontSize: "1.05rem", fontWeight: 700, color: "var(--text-primary)" }}>
-                                {s.NombreSucursal || "Sucursal"}
-                              </h3>
-                              <div style={{ display: "flex", alignItems: "center", gap: "8px", marginTop: "4px" }}>
+                              <div style={{ display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap" }}>
+                                <h3 style={{ margin: 0, fontSize: "1.05rem", fontWeight: 700, color: "var(--text-primary)" }}>
+                                  {s.NombreSucursal || "Sucursal"}
+                                </h3>
+                                <span style={{
+                                  fontSize: "0.68rem",
+                                  fontWeight: 600,
+                                  padding: "2px 6px",
+                                  borderRadius: "4px",
+                                  background: sucInAtencion ? "var(--primary)" : "#f1f5f9",
+                                  color: sucInAtencion ? "#ffffff" : "var(--text-primary)",
+                                  whiteSpace: "nowrap"
+                                }}>
+                                  {sucInAtencion ? "Atención" : "Activa"}
+                                </span>
+                              </div>
+                              <div style={{ display: "flex", alignItems: "center", gap: "8px", marginTop: "4px", flexWrap: "wrap" }}>
                                 <span style={{
                                   fontSize: "0.72rem",
                                   padding: "2px 8px",
@@ -12167,8 +14686,20 @@ export default function Dashboard() {
                                   background: "rgba(0, 0, 0, 0.05)",
                                   color: "var(--text-primary)"
                                 }}>
-                                  Empresa: <strong>{comp?.NombreEmpresa || comp?.Nombre_Empresa || s.IDEmpresa}</strong>
+                                  Negocio: <strong>{comp?.NombreEmpresa || comp?.Nombre_Empresa || s.IDEmpresa}</strong>
                                 </span>
+                                {Array.isArray(s.TelefonosSucursal) && s.TelefonosSucursal[0] && (
+                                  <span style={{
+                                    fontSize: "0.72rem",
+                                    padding: "2px 8px",
+                                    borderRadius: "4px",
+                                    fontWeight: 600,
+                                    background: "rgba(0, 0, 0, 0.04)",
+                                    color: "var(--text-secondary)"
+                                  }}>
+                                    Tel: {s.TelefonosSucursal[0]}
+                                  </span>
+                                )}
                                 <span style={{ fontSize: "0.68rem", color: "var(--text-muted)", fontFamily: "var(--font-mono)" }}>
                                   ID: {s.IDSucursal?.slice(0, 8)}...
                                 </span>
@@ -12176,28 +14707,78 @@ export default function Dashboard() {
                             </div>
                           </div>
 
-                          <button
-                            type="button"
-                            onClick={() => handleOpenEditSucursal(s)}
-                            style={{
-                              padding: "7px 14px",
-                              background: "var(--primary)",
-                              border: "none",
-                              borderRadius: "var(--radius-sm)",
-                              color: "#ffffff",
-                              fontSize: "0.78rem",
-                              fontWeight: 600,
-                              cursor: "pointer",
-                              display: "inline-flex",
-                              alignItems: "center",
-                              gap: "6px",
-                              boxShadow: "0 2px 4px rgba(247, 52, 12, 0.25)",
-                              whiteSpace: "nowrap"
-                            }}
-                          >
-                            <Edit2 size={13} /> Editar Sucursal y Tarifas
-                          </button>
+                          <div style={{ display: "flex", gap: "6px", alignItems: "center", flexWrap: "wrap" }}>
+                            <button
+                              type="button"
+                              onClick={() => handleOpenEditSucursal(s)}
+                              style={{
+                                padding: "7px 12px",
+                                background: "#0f172a",
+                                border: "none",
+                                borderRadius: "var(--radius-sm)",
+                                color: "#ffffff",
+                                fontSize: "0.76rem",
+                                fontWeight: 600,
+                                cursor: "pointer",
+                                display: "inline-flex",
+                                alignItems: "center",
+                                gap: "5px",
+                                whiteSpace: "nowrap"
+                              }}
+                            >
+                              <Edit2 size={13} /> Editar Sucursal y Tarifas
+                            </button>
+                            {sucInAtencion ? (
+                              <button
+                                type="button"
+                                onClick={() => handleRestoreFromAtencion("sucursal", s)}
+                                title="Quitar marca de Atención y reactivar sucursal"
+                                style={{
+                                  padding: "7px 10px",
+                                  background: "#0f172a",
+                                  border: "none",
+                                  borderRadius: "var(--radius-sm)",
+                                  color: "#ffffff",
+                                  fontSize: "0.75rem",
+                                  fontWeight: 600,
+                                  cursor: "pointer",
+                                  display: "inline-flex",
+                                  alignItems: "center",
+                                  gap: "4px"
+                                }}
+                              >
+                                <CheckCircle2 size={13} /> Quitar Atención
+                              </button>
+                            ) : (
+                              <button
+                                type="button"
+                                onClick={() => handleRequestDeleteSucursal(s.IDSucursal, s.NombreSucursal || "Sucursal")}
+                                title="Marcar sucursal en estado Atención para eliminar (requiere contraseña)"
+                                style={{
+                                  padding: "7px 10px",
+                                  background: "rgba(247, 52, 12, 0.08)",
+                                  border: "1px solid rgba(247, 52, 12, 0.25)",
+                                  borderRadius: "var(--radius-sm)",
+                                  color: "var(--primary)",
+                                  fontSize: "0.75rem",
+                                  fontWeight: 600,
+                                  cursor: "pointer",
+                                  display: "inline-flex",
+                                  alignItems: "center",
+                                  gap: "4px"
+                                }}
+                              >
+                                <AlertCircle size={13} /> Marcar Atención (Baja)
+                              </button>
+                            )}
+                          </div>
                         </div>
+
+                        {sucInAtencion && (
+                          <div style={{ padding: "8px 12px", borderRadius: "var(--radius-sm)", background: "rgba(247, 52, 12, 0.1)", border: "1px solid rgba(247, 52, 12, 0.25)", color: "var(--primary)", fontSize: "0.76rem", fontWeight: 600, display: "flex", alignItems: "center", gap: "6px" }}>
+                            <AlertCircle size={14} /> Esta sucursal está marcada en estado <strong>Atención</strong> para que el Super Administrador proceda con su eliminación.
+                          </div>
+                        )}
 
                         {/* 1. Ubicación Física */}
                         <div style={{ background: "rgba(0, 0, 0, 0.02)", padding: "12px", borderRadius: "var(--radius-md)", border: "1px solid var(--border-color)", display: "flex", flexDirection: "column", gap: "6px" }}>
@@ -12287,9 +14868,9 @@ export default function Dashboard() {
                             <Percent size={14} style={{ color: "var(--primary)" }} />
                             Tarifas de Envío Configuradas (JSON)
                           </div>
-                          {rawTarifas.length > 0 ? (
+                          {visibleTarifas.length > 0 ? (
                             <div style={{ display: "flex", flexWrap: "wrap", gap: "6px" }}>
-                              {rawTarifas.map((t: any, tIdx: number) => {
+                              {visibleTarifas.map((t: any, tIdx: number) => {
                                 if (t.km_extra || t.precio_por_km !== undefined) {
                                   return (
                                     <span 
@@ -12341,71 +14922,243 @@ export default function Dashboard() {
                       <div style={{ fontWeight: 600, color: "var(--text-primary)", marginBottom: "4px" }}>
                         No se encontraron sucursales para los filtros seleccionados.
                       </div>
-                      <div style={{ fontSize: "0.85rem", color: "var(--text-muted)" }}>
+                      <div style={{ fontSize: "0.85rem", color: "var(--text-muted)", marginBottom: "14px" }}>
                         {brokerSucursalSearch || brokerSucursalCompanyFilter !== "all"
-                          ? "Intenta modificando los términos de búsqueda o el filtro de empresa."
-                          : "Aún no hay sucursales registradas para tus empresas vinculadas."}
+                          ? "Intenta modificando los términos de búsqueda o el filtro de negocio."
+                          : "Aún no hay sucursales registradas para tus negocios vinculados."}
                       </div>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const defaultComp = myCompanies[0];
+                          handleOpenBrokerPosStaffModal(defaultComp ? defaultComp.idEmpresa : "");
+                        }}
+                        style={{
+                          padding: "7px 12px",
+                          background: "#ffffff",
+                          border: "1px solid #0f172a",
+                          borderRadius: "var(--radius-sm)",
+                          color: "#0f172a",
+                          fontSize: "0.78rem",
+                          fontWeight: 600,
+                          cursor: "pointer",
+                          display: "inline-flex",
+                          alignItems: "center",
+                          gap: "5px"
+                        }}
+                      >
+                        <UserPlus size={13} /> + Cuenta POS / Personal
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const defaultComp = myCompanies[0];
+                          handleOpenCreateSucursalForCompany(
+                            defaultComp ? defaultComp.idEmpresa : "",
+                            defaultComp ? (defaultComp.NombreEmpresa || defaultComp.Nombre_Empresa) : ""
+                          );
+                        }}
+                        style={{
+                          padding: "8px 16px",
+                          background: "var(--primary)",
+                          border: "none",
+                          borderRadius: "var(--radius-md)",
+                          color: "#ffffff",
+                          fontSize: "0.82rem",
+                          fontWeight: 600,
+                          cursor: "pointer",
+                          display: "inline-flex",
+                          alignItems: "center",
+                          gap: "6px"
+                        }}
+                      >
+                        <Plus size={14} /> Añadir Primera Sucursal
+                      </button>
+                    </div>
+                  )}
+                </div>
+               </div>
+             );
+           })()}
+
+          {/* TAB: PERSONALIZACIÓN DE CLIENTES (BROKER) */}
+          {activeTab === "broker-client-customization" && (isBroker || isSuperAdmin) && (() => {
+            const loggedBroker = brokersList.find(b => 
+              (currentUserEmail && b.email?.toLowerCase() === currentUserEmail.toLowerCase()) ||
+              (currentUserName && b.name?.toLowerCase() === currentUserName.toLowerCase())
+            ) || brokersList[0];
+
+            const rawAssigned = getBrokerAssignedCompanyIds(loggedBroker);
+            const assignedCompanyIds = rawAssigned.map(id => id.toLowerCase());
+
+            const myCompanies = isBroker && !isSuperAdmin
+              ? (assignedCompanyIds.length === 0 
+                  ? superAdminCompanies 
+                  : superAdminCompanies.filter(c => assignedCompanyIds.includes(String(c.idEmpresa || "").trim().toLowerCase())))
+              : superAdminCompanies;
+
+            const filteredClients = myCompanies.filter(c => {
+              if (!brokerClientWebSearch.trim()) return true;
+              const q = brokerClientWebSearch.toLowerCase();
+              const nameMatch = (c.NombreEmpresa || c.Nombre_Empresa || "").toLowerCase().includes(q);
+              const ownerMatch = (c.PropietarioEmpresa || c.PropietarioEmpresaNombre || "").toLowerCase().includes(q);
+              const slugMatch = (c.urlEmpresa || c.idEmpresa || "").toLowerCase().includes(q);
+              return nameMatch || ownerMatch || slugMatch;
+            });
+
+            const selectedClient = myCompanies.find(
+              c => String(c.idEmpresa || "").trim().toLowerCase() === String(brokerSelectedWebCompanyId || "").trim().toLowerCase()
+            ) || null;
+
+            const clientBranches = selectedClient
+              ? brokerSucursalesList
+                  .filter(s => String(s.IDEmpresa || "").trim().toLowerCase() === String(selectedClient.idEmpresa || "").trim().toLowerCase())
+                  .map(s => ({
+                    id: String(s.IDSucursal || s.id),
+                    name: s.NombreSucursal || "Sucursal",
+                    address: s.DireccionSucursal || "Sin dirección"
+                  }))
+              : [];
+
+            return (
+              <div style={{ display: "flex", flexDirection: "column", gap: "16px" }}>
+                {/* Client Selector Section */}
+                <div className="glass-panel" style={{ padding: "16px 20px", display: "flex", flexDirection: "column", gap: "14px" }}>
+                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "12px" }}>
+                    <h3 style={{ fontSize: "0.98rem", fontWeight: 600, margin: 0, color: "var(--text-primary)" }}>
+                      {isSuperAdmin ? "Empresas Registradas" : "Clientes"} ({myCompanies.length})
+                    </h3>
+
+                    <div style={{ display: "flex", minWidth: "240px", maxWidth: "340px", position: "relative" }}>
+                      <Search size={15} style={{ position: "absolute", left: "12px", top: "50%", transform: "translateY(-50%)", color: "var(--text-muted)" }} />
+                      <input
+                        type="text"
+                        placeholder={isSuperAdmin ? "Buscar empresa..." : "Buscar cliente..."}
+                        value={brokerClientWebSearch}
+                        onChange={(e) => setBrokerClientWebSearch(e.target.value)}
+                        style={{
+                          width: "100%",
+                          padding: "7px 12px 7px 34px",
+                          borderRadius: "var(--radius-sm)",
+                          border: "1px solid var(--border-color)",
+                          background: "#ffffff",
+                          color: "var(--text-primary)",
+                          fontSize: "0.8rem",
+                          outline: "none"
+                        }}
+                      />
+                    </div>
+                  </div>
+
+                  {/* Client Cards List */}
+                  {filteredClients.length > 0 ? (
+                    <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(260px, 1fr))", gap: "12px" }}>
+                      {filteredClients.map((comp) => {
+                        const isSelected = String(comp.idEmpresa || "").trim().toLowerCase() === String(brokerSelectedWebCompanyId || "").trim().toLowerCase();
+                        const compBranchesCount = brokerSucursalesList.filter(
+                          s => String(s.IDEmpresa || "").trim().toLowerCase() === String(comp.idEmpresa || "").trim().toLowerCase()
+                        ).length;
+                        const compLogo = comp.logoEmpresa || comp.foto_empresa || "";
+                        const compSlug = comp.urlEmpresa || comp.idEmpresa;
+
+                        return (
+                          <div
+                            key={comp.idEmpresa}
+                            onClick={() => {
+                              setBrokerSelectedWebCompanyId(comp.idEmpresa);
+                              loadWebCustomization(comp.idEmpresa);
+                            }}
+                            style={{
+                              padding: "12px 14px",
+                              borderRadius: "var(--radius-sm)",
+                              border: isSelected ? "1.5px solid var(--primary)" : "1px solid var(--border-color)",
+                              background: isSelected ? "rgba(247, 52, 12, 0.03)" : "#ffffff",
+                              cursor: "pointer",
+                              display: "flex",
+                              alignItems: "center",
+                              justifyContent: "space-between",
+                              gap: "12px"
+                            }}
+                          >
+                            <div style={{ display: "flex", alignItems: "center", gap: "10px", minWidth: 0 }}>
+                              {compLogo ? (
+                                <img
+                                  src={compLogo}
+                                  alt={comp.NombreEmpresa || "Logo"}
+                                  style={{
+                                    width: "38px",
+                                    height: "38px",
+                                    borderRadius: "6px",
+                                    objectFit: "cover",
+                                    border: "1px solid var(--border-color)",
+                                    flexShrink: 0
+                                  }}
+                                />
+                              ) : (
+                                <div style={{
+                                  width: "38px",
+                                  height: "38px",
+                                  borderRadius: "6px",
+                                  background: "#0f172a",
+                                  color: "#ffffff",
+                                  display: "flex",
+                                  alignItems: "center",
+                                  justifyContent: "center",
+                                  fontWeight: 600,
+                                  fontSize: "0.9rem",
+                                  flexShrink: 0
+                                }}>
+                                  {(comp.NombreEmpresa || comp.Nombre_Empresa || "C").charAt(0).toUpperCase()}
+                                </div>
+                              )}
+                              <div style={{ minWidth: 0 }}>
+                                <div style={{ fontWeight: 600, fontSize: "0.88rem", color: "var(--text-primary)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                                  {comp.NombreEmpresa || comp.Nombre_Empresa || comp.idEmpresa}
+                                </div>
+                                <div style={{ fontSize: "0.72rem", color: "var(--text-muted)", marginTop: "1px" }}>
+                                  {compBranchesCount} {compBranchesCount === 1 ? "sucursal" : "sucursales"} • /{compSlug}
+                                </div>
+                              </div>
+                            </div>
+
+                            <span style={{
+                              fontSize: "0.72rem",
+                              fontWeight: 600,
+                              padding: "4px 8px",
+                              borderRadius: "4px",
+                              background: isSelected ? "var(--primary)" : "#f1f5f9",
+                              color: isSelected ? "#ffffff" : "var(--text-primary)",
+                              flexShrink: 0
+                            }}>
+                              {isSelected ? "Editando" : "Seleccionar"}
+                            </span>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  ) : (
+                    <div style={{ padding: "20px", textAlign: "center", background: "#f8fafc", borderRadius: "var(--radius-sm)", color: "var(--text-muted)", fontSize: "0.82rem" }}>
+                      {brokerClientWebSearch
+                        ? "No se encontraron clientes con esa búsqueda."
+                        : "Aún no tienes clientes afiliados."}
                     </div>
                   )}
                 </div>
 
-                {/* Sección de empresas asociadas sin sucursales aún (si las hay) */}
-                {companiesWithoutSucursales.length > 0 && (
-                  <div className="glass-panel" style={{ padding: "20px", borderRadius: "var(--radius-lg)", border: "1px dashed var(--border-color)", background: "rgba(0,0,0,0.01)" }}>
-                    <div style={{ fontSize: "0.88rem", fontWeight: 700, color: "var(--text-primary)", marginBottom: "4px" }}>
-                      Empresas vinculadas pendientes de sucursal
-                    </div>
-                    <p style={{ margin: "0 0 14px", fontSize: "0.8rem", color: "var(--text-muted)" }}>
-                      Las siguientes empresas asociadas a tu cuenta aún no tienen sucursal registrada en la tabla Sucursales.
-                    </p>
-                    <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(280px, 1fr))", gap: "12px" }}>
-                      {companiesWithoutSucursales.map(c => (
-                        <div key={c.idEmpresa} style={{ padding: "14px", background: "#ffffff", borderRadius: "var(--radius-md)", border: "1px solid var(--border-color)", display: "flex", justifyContent: "space-between", alignItems: "center", gap: "10px" }}>
-                          <div>
-                            <div style={{ fontWeight: 700, fontSize: "0.9rem", color: "var(--text-primary)" }}>
-                               {c.NombreEmpresa || c.Nombre_Empresa || c.idEmpresa}
-                             </div>
-                             <div style={{ fontSize: "0.72rem", color: "var(--text-muted)", fontFamily: "var(--font-mono)" }}>
-                             </div>
-                          </div>
-                          <button
-                            type="button"
-                            onClick={() => handleOpenEditSucursal({
-                              IDSucursal: crypto.randomUUID(),
-                              IDEmpresa: c.idEmpresa,
-                              NombreSucursal: `${c.NombreEmpresa || c.Nombre_Empresa || 'Sucursal'} Matriz`,
-                              DireccionSucursal: c.DireccionEmpresa || "",
-                              Latitud: null,
-                              Longitud: null,
-                              LinkGoogleMaps: "",
-                              FotosSucursales: [],
-                              Tarifas: [{ min_km: 0, max_km: 5, precio: 40 }]
-                            })}
-                            style={{
-                              padding: "6px 12px",
-                              background: "var(--primary)",
-                              border: "none",
-                              borderRadius: "var(--radius-sm)",
-                              color: "#ffffff",
-                              fontSize: "0.75rem",
-                              fontWeight: 600,
-                              cursor: "pointer",
-                              display: "inline-flex",
-                              alignItems: "center",
-                              gap: "4px"
-                            }}
-                          >
-                            <Plus size={13} /> Configurar Sucursal
-                          </button>
-                        </div>
-                      ))}
-                    </div>
+                {/* Selected Client Web Customization Form */}
+                {selectedClient ? (
+                  renderSharedWebCustomizationForm(
+                    clientBranches,
+                    selectedClient.urlEmpresa || selectedClient.idEmpresa
+                  )
+                ) : (
+                  <div className="glass-panel" style={{ padding: "28px 20px", textAlign: "center", color: "var(--text-secondary)", fontSize: "0.85rem" }}>
+                    Selecciona un cliente de la lista superior para editar la personalización de su web.
                   </div>
                 )}
-               </div>
-             );
-           })()}
+              </div>
+            );
+          })()}
 
           {/* MODAL: CREAR / EDITAR REPARTIDOR */}
           {isRepartidorModalOpen && (
@@ -12959,8 +15712,23 @@ export default function Dashboard() {
             </div>
           )}
 
-          {/* MODAL: EDITAR UBICACIÓN, FOTOS Y TARIFAS DE SUCURSAL */}
-          {sucursalModalOpen && editingSucursal && (
+          {/* MODAL: SUBIR O EDITAR UBICACIÓN, FOTOS Y TARIFAS DE SUCURSAL */}
+          {sucursalModalOpen && editingSucursal && (() => {
+            const modalBroker = brokersList.find(b => 
+              (currentUserEmail && b.email?.toLowerCase() === currentUserEmail.toLowerCase()) ||
+              (currentUserName && b.name?.toLowerCase() === currentUserName.toLowerCase())
+            ) || brokersList[0];
+
+            const modalBrokerCompanyIds: string[] = (modalBroker?.empresas_asociadas || []).map((id: string) => String(id).trim().toLowerCase());
+            const modalAllowedCompanies = (isBroker && !isSuperAdmin)
+              ? superAdminCompanies.filter(c => modalBrokerCompanyIds.includes(String(c.idEmpresa || "").trim().toLowerCase()))
+              : superAdminCompanies;
+
+            const ownerComp = superAdminCompanies.find(
+              c => String(c.idEmpresa || "").toLowerCase() === String(sucursalFormEmpresaId || editingSucursal.IDEmpresa || "").toLowerCase()
+            );
+
+            return (
             <div style={{
               position: "fixed",
               top: 0,
@@ -12987,14 +15755,14 @@ export default function Dashboard() {
                 padding: "24px"
               }}>
                 {/* Modal Header */}
-                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", borderBottom: "1px solid var(--border-color)", paddingBottom: "14px", marginBottom: "20px" }}>
+                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", borderBottom: "1px solid var(--border-color)", paddingBottom: "14px", marginBottom: "16px" }}>
                   <div>
                     <h3 style={{ margin: 0, fontSize: "1.2rem", fontWeight: 700, color: "var(--text-primary)", display: "flex", alignItems: "center", gap: "8px" }}>
                       <Store size={22} style={{ color: "var(--primary)" }} />
-                      Configuración de Sucursal y Tarifas
+                      {sucursalIsCreatingNew ? "Subir Nueva Sucursal al Cliente" : "Editar Sucursal y Tarifas del Cliente"}
                     </h3>
                     <p style={{ margin: "4px 0 0", fontSize: "0.8rem", color: "var(--text-secondary)" }}>
-                      {editingSucursal.NombreSucursal || "Sucursal"} • Empresa ID: <span style={{ fontFamily: "var(--font-mono)" }}>{editingSucursal.IDEmpresa}</span>
+                      {sucursalIsCreatingNew ? "Nueva Sucursal" : (editingSucursal.NombreSucursal || "Sucursal")} • Cliente: <strong>{ownerComp?.NombreEmpresa || ownerComp?.Nombre_Empresa || sucursalFormEmpresaId || "Seleccionar"}</strong>
                     </p>
                   </div>
                   <button
@@ -13011,6 +15779,20 @@ export default function Dashboard() {
                   >
                     ✕
                   </button>
+                </div>
+
+                {/* Info notice for Broker */}
+                <div style={{
+                  padding: "10px 14px",
+                  background: "rgba(0, 0, 0, 0.03)",
+                  border: "1px solid var(--border-color)",
+                  borderRadius: "var(--radius-sm)",
+                  fontSize: "0.76rem",
+                  color: "var(--text-secondary)",
+                  marginBottom: "16px",
+                  lineHeight: 1.45
+                }}>
+                  Las sucursales que subas o edites aquí se vinculan directamente a la cuenta y tienda web del cliente. Recuerda que las sucursales <strong>no pueden ser eliminadas</strong> por el broker (solo marcadas en estado <strong>Atención</strong> para revisión del Super Administrador).
                 </div>
 
                 {sucursalError && (
@@ -13048,6 +15830,70 @@ export default function Dashboard() {
                 )}
 
                 <form onSubmit={handleSaveSucursal} style={{ display: "flex", flexDirection: "column", gap: "20px" }}>
+                  {/* SECCIÓN GENERAL: NOMBRE, EMPRESA Y TELÉFONO */}
+                  <div style={{ background: "rgba(0, 0, 0, 0.02)", padding: "16px", borderRadius: "var(--radius-md)", border: "1px solid var(--border-color)", display: "flex", flexDirection: "column", gap: "12px" }}>
+                    <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
+                      <Store size={18} style={{ color: "var(--primary)" }} />
+                      <h4 style={{ margin: 0, fontSize: "0.95rem", fontWeight: 700, color: "var(--text-primary)" }}>
+                        Datos Generales de la Sucursal
+                      </h4>
+                    </div>
+
+                    <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "12px" }}>
+                      <div className={styles.formGroup}>
+                        <label className={styles.inputLabel} style={{ fontWeight: 600, color: "var(--text-primary)" }}>
+                          Nombre de la Sucursal *
+                        </label>
+                        <input
+                          type="text"
+                          required
+                          placeholder="Ej. Sucursal Matriz, San Juan Norte..."
+                          value={sucursalFormNombre}
+                          onChange={(e) => setSucursalFormNombre(e.target.value)}
+                          className={styles.formInput}
+                          style={{ padding: "10px 12px" }}
+                          disabled={sucursalIsLoading}
+                        />
+                      </div>
+
+                      <div className={styles.formGroup}>
+                        <label className={styles.inputLabel} style={{ fontWeight: 600, color: "var(--text-primary)" }}>
+                          Negocio / Cliente Propietario *
+                        </label>
+                        <select
+                          value={sucursalFormEmpresaId}
+                          onChange={(e) => setSucursalFormEmpresaId(e.target.value)}
+                          className={styles.formInput}
+                          style={{ padding: "10px 12px", fontSize: "0.85rem", fontWeight: 600 }}
+                          disabled={sucursalIsLoading}
+                          required
+                        >
+                          <option value="">-- Seleccionar Cliente / Negocio --</option>
+                          {modalAllowedCompanies.map(c => (
+                            <option key={c.idEmpresa} value={c.idEmpresa}>
+                              {c.NombreEmpresa || c.Nombre_Empresa || c.idEmpresa}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                    </div>
+
+                    <div className={styles.formGroup} style={{ margin: 0 }}>
+                      <label className={styles.inputLabel} style={{ fontWeight: 600, color: "var(--text-primary)" }}>
+                        Teléfono de la Sucursal (Opcional)
+                      </label>
+                      <input
+                        type="text"
+                        placeholder="Ej. +52 999 123 4567"
+                        value={sucursalFormTelefono}
+                        onChange={(e) => setSucursalFormTelefono(e.target.value)}
+                        className={styles.formInput}
+                        style={{ padding: "10px 12px" }}
+                        disabled={sucursalIsLoading}
+                      />
+                    </div>
+                  </div>
+
                   {/* SECCIÓN 1: UBICACIÓN */}
                   <div style={{ background: "rgba(0, 0, 0, 0.02)", padding: "16px", borderRadius: "var(--radius-md)", border: "1px solid var(--border-color)" }}>
                     <div style={{ display: "flex", alignItems: "center", gap: "8px", marginBottom: "12px" }}>
@@ -13399,7 +16245,656 @@ export default function Dashboard() {
                         boxShadow: "0 2px 4px rgba(247, 52, 12, 0.25)"
                       }}
                     >
-                      {sucursalIsLoading ? "Guardando..." : "Guardar Cambios"}
+                      {sucursalIsLoading
+                        ? "Guardando..."
+                        : sucursalIsCreatingNew
+                          ? "Subir Sucursal al Cliente"
+                          : "Guardar Cambios"}
+                    </button>
+                  </div>
+                </form>
+              </div>
+            </div>
+            );
+          })()}
+        
+          {/* MODAL: GESTIÓN DE NEGOCIO DEL BROKER (CREAR DESDE CERO / EDITAR / VINCULAR) */}
+          {affiliateCompanyModalOpen && (() => {
+            const loggedBroker = brokersList.find(b => 
+              (currentUserEmail && b.email?.toLowerCase() === currentUserEmail.toLowerCase()) ||
+              (currentUserName && b.name?.toLowerCase() === currentUserName.toLowerCase())
+            ) || brokersList[0];
+
+            const assignedCompanyIds: string[] = (loggedBroker?.empresas_asociadas || []).map((id: string) => String(id).trim().toLowerCase());
+            const unlinkedCompanies = superAdminCompanies.filter(
+              c => !assignedCompanyIds.includes(String(c.idEmpresa || "").trim().toLowerCase())
+            );
+
+            return (
+              <div style={{
+                position: "fixed",
+                top: 0,
+                left: 0,
+                right: 0,
+                bottom: 0,
+                backgroundColor: "rgba(0, 0, 0, 0.65)",
+                backdropFilter: "blur(4px)",
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "center",
+                zIndex: 9999,
+                padding: "20px"
+              }}>
+                <div className="glass-panel" style={{
+                  background: "#ffffff",
+                  borderRadius: "var(--radius-lg)",
+                  maxWidth: "640px",
+                  width: "100%",
+                  maxHeight: "90vh",
+                  overflowY: "auto",
+                  boxShadow: "0 20px 25px -5px rgba(0, 0, 0, 0.25)",
+                  border: "1px solid var(--border-color)",
+                  padding: "24px"
+                }}>
+                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", borderBottom: "1px solid var(--border-color)", paddingBottom: "14px", marginBottom: "16px" }}>
+                    <div>
+                      <h3 style={{ margin: 0, fontSize: "1.15rem", fontWeight: 700, color: "var(--text-primary)", display: "flex", alignItems: "center", gap: "8px" }}>
+                        <Building size={20} style={{ color: "var(--primary)" }} />
+                        {brokerCompanyModalMode === "edit"
+                          ? "Editar Negocio Afiliado"
+                          : brokerCompanyModalMode === "affiliate"
+                            ? "Vincular Negocio Existente"
+                            : "Crear Nuevo Negocio desde Cero"}
+                      </h3>
+                      <p style={{ margin: "4px 0 0", fontSize: "0.78rem", color: "var(--text-secondary)" }}>
+                        {brokerCompanyModalMode === "edit"
+                          ? `Modificando datos y modalidad de ${brokerEditingCompany?.NombreEmpresa || "el negocio"}`
+                          : "Registra un nuevo negocio desde cero en la plataforma y afilíalo automáticamente a tu cuenta de Broker"}
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setAffiliateCompanyModalOpen(false)}
+                      style={{
+                        background: "transparent",
+                        border: "none",
+                        fontSize: "1.3rem",
+                        cursor: "pointer",
+                        color: "var(--text-muted)",
+                        lineHeight: 1
+                      }}
+                    >
+                      ✕
+                    </button>
+                  </div>
+
+                  {/* Mode Switcher when not editing */}
+                  {brokerCompanyModalMode !== "edit" && (
+                    <div style={{ display: "flex", gap: "8px", marginBottom: "16px", background: "rgba(0,0,0,0.04)", padding: "4px", borderRadius: "var(--radius-md)" }}>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setBrokerCompanyModalMode("create");
+                          setAffiliateError("");
+                        }}
+                        style={{
+                          flex: 1,
+                          padding: "8px 12px",
+                          borderRadius: "var(--radius-sm)",
+                          border: "none",
+                          background: brokerCompanyModalMode === "create" ? "#0f172a" : "transparent",
+                          color: brokerCompanyModalMode === "create" ? "#ffffff" : "var(--text-secondary)",
+                          fontSize: "0.8rem",
+                          fontWeight: 600,
+                          cursor: "pointer"
+                        }}
+                      >
+                        Crear Negocio desde Cero
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setBrokerCompanyModalMode("affiliate");
+                          setAffiliateError("");
+                        }}
+                        style={{
+                          flex: 1,
+                          padding: "8px 12px",
+                          borderRadius: "var(--radius-sm)",
+                          border: "none",
+                          background: brokerCompanyModalMode === "affiliate" ? "#0f172a" : "transparent",
+                          color: brokerCompanyModalMode === "affiliate" ? "#ffffff" : "var(--text-secondary)",
+                          fontSize: "0.8rem",
+                          fontWeight: 600,
+                          cursor: "pointer"
+                        }}
+                      >
+                        Vincular Existente ({unlinkedCompanies.length})
+                      </button>
+                    </div>
+                  )}
+
+                  {affiliateError && (
+                    <div style={{
+                      padding: "10px 14px",
+                      background: "rgba(247, 52, 12, 0.08)",
+                      border: "1px solid rgba(247, 52, 12, 0.25)",
+                      borderRadius: "var(--radius-sm)",
+                      color: "var(--primary)",
+                      fontSize: "0.82rem",
+                      marginBottom: "14px",
+                      display: "flex",
+                      alignItems: "center",
+                      gap: "8px"
+                    }}>
+                      <AlertCircle size={16} /> {affiliateError}
+                    </div>
+                  )}
+
+                  {brokerCompSuccess && (
+                    <div style={{
+                      padding: "10px 14px",
+                      background: "rgba(0, 0, 0, 0.04)",
+                      border: "1px solid var(--border-color)",
+                      borderRadius: "var(--radius-sm)",
+                      color: "var(--text-primary)",
+                      fontSize: "0.82rem",
+                      marginBottom: "14px",
+                      display: "flex",
+                      alignItems: "center",
+                      gap: "8px"
+                    }}>
+                      <CheckCircle2 size={16} style={{ color: "var(--primary)" }} /> {brokerCompSuccess}
+                    </div>
+                  )}
+
+                  <form onSubmit={(e) => handleSaveBrokerCompany(e, loggedBroker?.id || "")} style={{ display: "flex", flexDirection: "column", gap: "14px" }}>
+                    {brokerCompanyModalMode === "affiliate" ? (
+                      <div className={styles.formGroup}>
+                        <label className={styles.inputLabel} style={{ fontWeight: 600, color: "var(--text-primary)" }}>
+                          Selecciona un Negocio Registrado *
+                        </label>
+                        <select
+                          value={affiliateSelectedCompanyId}
+                          onChange={(e) => setAffiliateSelectedCompanyId(e.target.value)}
+                          className={styles.formInput}
+                          style={{ padding: "10px 12px" }}
+                          required
+                          disabled={affiliateIsLoading}
+                        >
+                          <option value="">-- Seleccionar Negocio --</option>
+                          {unlinkedCompanies.map(c => (
+                            <option key={c.idEmpresa} value={c.idEmpresa}>
+                              {c.NombreEmpresa || c.Nombre_Empresa} ({c.idEmpresa})
+                            </option>
+                          ))}
+                        </select>
+                        {unlinkedCompanies.length === 0 && (
+                          <span style={{ fontSize: "0.75rem", color: "var(--text-muted)", marginTop: "6px", display: "block" }}>
+                            Todos los negocios registrados ya están afiliados a tu cuenta. Puedes crear un nuevo negocio desde cero usando la pestaña superior.
+                          </span>
+                        )}
+                      </div>
+                    ) : (
+                      <>
+                        {/* SECCIÓN 1: MODALIDAD DE EMPRESA / COBRO */}
+                        <div style={{ background: "rgba(247, 52, 12, 0.03)", border: "1px solid rgba(247, 52, 12, 0.25)", borderRadius: "var(--radius-md)", padding: "14px", display: "flex", flexDirection: "column", gap: "10px" }}>
+                          <label className={styles.inputLabel} style={{ margin: 0, fontWeight: 700, color: "var(--text-primary)", display: "flex", alignItems: "center", gap: "6px" }}>
+                            <CreditCard size={16} style={{ color: "var(--primary)" }} /> Modalidad de Pago del Negocio *
+                          </label>
+                          <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "10px" }}>
+                            <button
+                              type="button"
+                              onClick={() => setBrokerCompModalidad("mensual")}
+                              style={{
+                                padding: "10px 12px",
+                                borderRadius: "var(--radius-sm)",
+                                border: brokerCompModalidad === "mensual" ? "2px solid var(--primary)" : "1px solid var(--border-color)",
+                                background: brokerCompModalidad === "mensual" ? "#ffffff" : "rgba(0,0,0,0.02)",
+                                color: brokerCompModalidad === "mensual" ? "var(--primary)" : "var(--text-primary)",
+                                fontWeight: 700,
+                                fontSize: "0.82rem",
+                                cursor: "pointer",
+                                textAlign: "left",
+                                boxShadow: brokerCompModalidad === "mensual" ? "0 2px 6px rgba(247, 52, 12, 0.15)" : "none"
+                              }}
+                            >
+                              📅 Pago Mensual
+                              <div style={{ fontSize: "0.7rem", fontWeight: 400, color: "var(--text-secondary)", marginTop: "2px" }}>
+                                Cuota fija mensual acordada
+                              </div>
+                            </button>
+
+                            <button
+                              type="button"
+                              onClick={() => setBrokerCompModalidad("porcentaje_entrega")}
+                              style={{
+                                padding: "10px 12px",
+                                borderRadius: "var(--radius-sm)",
+                                border: brokerCompModalidad === "porcentaje_entrega" ? "2px solid var(--primary)" : "1px solid var(--border-color)",
+                                background: brokerCompModalidad === "porcentaje_entrega" ? "#ffffff" : "rgba(0,0,0,0.02)",
+                                color: brokerCompModalidad === "porcentaje_entrega" ? "var(--primary)" : "var(--text-primary)",
+                                fontWeight: 700,
+                                fontSize: "0.82rem",
+                                cursor: "pointer",
+                                textAlign: "left",
+                                boxShadow: brokerCompModalidad === "porcentaje_entrega" ? "0 2px 6px rgba(247, 52, 12, 0.15)" : "none"
+                              }}
+                            >
+                              📦 % por cada Entrega
+                              <div style={{ fontSize: "0.7rem", fontWeight: 400, color: "var(--text-secondary)", marginTop: "2px" }}>
+                                Comisión porcentual por envío
+                              </div>
+                            </button>
+                          </div>
+
+                          {brokerCompModalidad === "mensual" ? (
+                            <div className={styles.formGroup} style={{ marginTop: "4px" }}>
+                              <label className={styles.inputLabel} style={{ fontWeight: 600, color: "var(--text-primary)" }}>
+                                Monto Mensual Acordado ($ MXN / mes) *
+                              </label>
+                              <input
+                                type="number"
+                                min="0"
+                                step="any"
+                                required
+                                placeholder="Ej. 1500"
+                                value={brokerCompMontoMensual}
+                                onChange={(e) => setBrokerCompMontoMensual(e.target.value)}
+                                className={styles.formInput}
+                                style={{ padding: "9px 12px", background: "#ffffff" }}
+                                disabled={affiliateIsLoading}
+                              />
+                            </div>
+                          ) : (
+                            <div className={styles.formGroup} style={{ marginTop: "4px" }}>
+                              <label className={styles.inputLabel} style={{ fontWeight: 600, color: "var(--text-primary)" }}>
+                                Porcentaje por cada Entrega (%) *
+                              </label>
+                              <input
+                                type="number"
+                                min="0"
+                                max="100"
+                                step="any"
+                                required
+                                placeholder="Ej. 10"
+                                value={brokerCompPorcentajeEntrega}
+                                onChange={(e) => setBrokerCompPorcentajeEntrega(e.target.value)}
+                                className={styles.formInput}
+                                style={{ padding: "9px 12px", background: "#ffffff" }}
+                                disabled={affiliateIsLoading}
+                              />
+                            </div>
+                          )}
+                        </div>
+
+                        {/* SECCIÓN 2: DATOS GENERALES DEL NEGOCIO */}
+                        <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "12px" }}>
+                          <div className={styles.formGroup}>
+                            <label className={styles.inputLabel} style={{ fontWeight: 600, color: "var(--text-primary)" }}>
+                              Nombre del Negocio *
+                            </label>
+                            <input
+                              type="text"
+                              required
+                              placeholder="Ej. Pizzas San Juan, Taquería El Sol..."
+                              value={brokerCompName}
+                              onChange={(e) => {
+                                setBrokerCompName(e.target.value);
+                                if (!brokerCompUrl || brokerCompUrl === slugify(brokerCompName)) {
+                                  setBrokerCompUrl(slugify(e.target.value));
+                                }
+                              }}
+                              className={styles.formInput}
+                              style={{ padding: "10px 12px" }}
+                              disabled={affiliateIsLoading}
+                            />
+                          </div>
+
+                          <div className={styles.formGroup}>
+                            <label className={styles.inputLabel} style={{ fontWeight: 600, color: "var(--text-primary)" }}>
+                              Slug / URL del Negocio
+                            </label>
+                            <input
+                              type="text"
+                              placeholder="pizzas-san-juan"
+                              value={brokerCompUrl}
+                              onChange={(e) => setBrokerCompUrl(slugify(e.target.value))}
+                              className={styles.formInput}
+                              style={{ padding: "10px 12px", fontFamily: "var(--font-mono)", fontSize: "0.82rem" }}
+                              disabled={affiliateIsLoading}
+                            />
+                          </div>
+                        </div>
+
+                        <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "12px" }}>
+                          <div className={styles.formGroup}>
+                            <label className={styles.inputLabel} style={{ fontWeight: 600, color: "var(--text-primary)" }}>
+                              Propietario / Encargado *
+                            </label>
+                            <input
+                              type="text"
+                              required
+                              placeholder="Nombre del titular"
+                              value={brokerCompOwner}
+                              onChange={(e) => setBrokerCompOwner(e.target.value)}
+                              className={styles.formInput}
+                              style={{ padding: "10px 12px" }}
+                              disabled={affiliateIsLoading}
+                            />
+                          </div>
+
+                          <div className={styles.formGroup}>
+                            <label className={styles.inputLabel} style={{ fontWeight: 600, color: "var(--text-primary)" }}>
+                              Teléfono de Contacto
+                            </label>
+                            <input
+                              type="tel"
+                              placeholder="Ej. 9991234567"
+                              value={brokerCompPhone}
+                              onChange={(e) => setBrokerCompPhone(e.target.value)}
+                              className={styles.formInput}
+                              style={{ padding: "10px 12px" }}
+                              disabled={affiliateIsLoading}
+                            />
+                          </div>
+                        </div>
+
+                        <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "12px" }}>
+                          <div className={styles.formGroup}>
+                            <label className={styles.inputLabel} style={{ fontWeight: 600, color: "var(--text-primary)" }}>
+                              Correo Electrónico (Acceso Admin)
+                            </label>
+                            <input
+                              type="email"
+                              placeholder="contacto@negocio.com"
+                              value={brokerCompEmail}
+                              onChange={(e) => setBrokerCompEmail(e.target.value)}
+                              className={styles.formInput}
+                              style={{ padding: "10px 12px" }}
+                              disabled={affiliateIsLoading}
+                            />
+                          </div>
+
+                          {brokerCompanyModalMode === "create" ? (
+                            <div className={styles.formGroup}>
+                              <label className={styles.inputLabel} style={{ fontWeight: 600, color: "var(--text-primary)" }}>
+                                Contraseña Admin del Negocio (Opcional)
+                              </label>
+                              <input
+                                type="password"
+                                placeholder="Mín. 6 caracteres para crear acceso"
+                                value={brokerCompAdminPassword}
+                                onChange={(e) => setBrokerCompAdminPassword(e.target.value)}
+                                className={styles.formInput}
+                                style={{ padding: "10px 12px" }}
+                                disabled={affiliateIsLoading}
+                              />
+                            </div>
+                          ) : (
+                            <div className={styles.formGroup}>
+                              <label className={styles.inputLabel} style={{ fontWeight: 600, color: "var(--text-primary)" }}>
+                                Dirección Principal
+                              </label>
+                              <input
+                                type="text"
+                                placeholder="Calle, Número, Colonia, Ciudad"
+                                value={brokerCompAddress}
+                                onChange={(e) => setBrokerCompAddress(e.target.value)}
+                                className={styles.formInput}
+                                style={{ padding: "10px 12px" }}
+                                disabled={affiliateIsLoading}
+                              />
+                            </div>
+                          )}
+                        </div>
+
+                        {brokerCompanyModalMode === "create" && (
+                          <div className={styles.formGroup}>
+                            <label className={styles.inputLabel} style={{ fontWeight: 600, color: "var(--text-primary)" }}>
+                              Dirección Principal (Se creará su Sucursal Matriz automáticamente)
+                            </label>
+                            <input
+                              type="text"
+                              placeholder="Calle, Número, Colonia, Ciudad"
+                              value={brokerCompAddress}
+                              onChange={(e) => setBrokerCompAddress(e.target.value)}
+                              className={styles.formInput}
+                              style={{ padding: "10px 12px" }}
+                              disabled={affiliateIsLoading}
+                            />
+                          </div>
+                        )}
+
+                        <div className={styles.formGroup}>
+                          <label className={styles.inputLabel} style={{ fontWeight: 600, color: "var(--text-primary)" }}>
+                            Descripción Breve
+                          </label>
+                          <input
+                            type="text"
+                            placeholder="Giro o descripción del comercio..."
+                            value={brokerCompDesc}
+                            onChange={(e) => setBrokerCompDesc(e.target.value)}
+                            className={styles.formInput}
+                            style={{ padding: "10px 12px" }}
+                            disabled={affiliateIsLoading}
+                          />
+                        </div>
+
+                        <div className={styles.formGroup}>
+                          <label className={styles.inputLabel} style={{ fontWeight: 600, color: "var(--text-primary)" }}>
+                            Logotipo del Negocio
+                          </label>
+                          <div style={{ display: "flex", alignItems: "center", gap: "12px" }}>
+                            {brokerCompLogoPreview && (
+                              <img
+                                src={brokerCompLogoPreview}
+                                alt="Logo preview"
+                                style={{ width: "52px", height: "52px", borderRadius: "8px", objectFit: "cover", border: "1px solid var(--border-color)" }}
+                              />
+                            )}
+                            <input
+                              type="file"
+                              accept="image/*"
+                              onChange={handleBrokerCompLogoUpload}
+                              className={styles.formInput}
+                              style={{ padding: "8px", flex: 1 }}
+                              disabled={affiliateIsLoading}
+                            />
+                          </div>
+                        </div>
+                      </>
+                    )}
+
+                    <div style={{ display: "flex", justifyContent: "flex-end", gap: "10px", marginTop: "8px", borderTop: "1px solid var(--border-color)", paddingTop: "14px" }}>
+                      <button
+                        type="button"
+                        onClick={() => setAffiliateCompanyModalOpen(false)}
+                        disabled={affiliateIsLoading}
+                        style={{
+                          padding: "8px 16px",
+                          background: "rgba(0, 0, 0, 0.04)",
+                          border: "1px solid var(--border-color)",
+                          borderRadius: "var(--radius-md)",
+                          color: "var(--text-primary)",
+                          fontWeight: 600,
+                          fontSize: "0.84rem",
+                          cursor: "pointer"
+                        }}
+                      >
+                        Cancelar
+                      </button>
+                      <button
+                        type="submit"
+                        disabled={affiliateIsLoading}
+                        style={{
+                          padding: "8px 20px",
+                          background: "var(--primary)",
+                          border: "none",
+                          borderRadius: "var(--radius-md)",
+                          color: "#ffffff",
+                          fontWeight: 600,
+                          fontSize: "0.84rem",
+                          cursor: "pointer",
+                          boxShadow: "0 2px 4px rgba(247, 52, 12, 0.25)"
+                        }}
+                      >
+                        {affiliateIsLoading
+                          ? "Procesando..."
+                          : brokerCompanyModalMode === "edit"
+                            ? "Guardar Cambios"
+                            : brokerCompanyModalMode === "affiliate"
+                              ? "Vincular Negocio"
+                              : "Crear Negocio desde Cero"}
+                      </button>
+                    </div>
+                  </form>
+                </div>
+              </div>
+            );
+          })()}
+
+          {/* MODAL: CONFIRMACIÓN CON CONTRASEÑA PARA MARCAR EN ESTADO ATENCIÓN (SOLICITUD DE BAJA AL SUPER ADMIN) */}
+          {deleteConfirmModalOpen && deleteTargetItem && (
+            <div style={{
+              position: "fixed",
+              top: 0,
+              left: 0,
+              right: 0,
+              bottom: 0,
+              backgroundColor: "rgba(0, 0, 0, 0.7)",
+              backdropFilter: "blur(4px)",
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "center",
+              zIndex: 10000,
+              padding: "20px"
+            }}>
+              <div className="glass-panel" style={{
+                background: "#ffffff",
+                borderRadius: "var(--radius-lg)",
+                maxWidth: "460px",
+                width: "100%",
+                boxShadow: "0 20px 25px -5px rgba(0, 0, 0, 0.3)",
+                border: "1px solid var(--border-color)",
+                padding: "24px"
+              }}>
+                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", borderBottom: "1px solid var(--border-color)", paddingBottom: "12px", marginBottom: "16px" }}>
+                  <h3 style={{ margin: 0, fontSize: "1.1rem", fontWeight: 700, color: "var(--text-primary)", display: "flex", alignItems: "center", gap: "8px" }}>
+                    <AlertCircle size={19} style={{ color: "var(--primary)" }} />
+                    Marcar en Estado "Atención" para Baja
+                  </h3>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setDeleteConfirmModalOpen(false);
+                      setDeleteTargetItem(null);
+                      setDeleteUserPassword("");
+                      setDeleteError("");
+                    }}
+                    style={{
+                      background: "transparent",
+                      border: "none",
+                      fontSize: "1.2rem",
+                      cursor: "pointer",
+                      color: "var(--text-muted)"
+                    }}
+                  >
+                    ✕
+                  </button>
+                </div>
+
+                <div style={{ marginBottom: "16px", fontSize: "0.86rem", color: "var(--text-secondary)", lineHeight: 1.5 }}>
+                  Estás solicitando marcar{" "}
+                  {deleteTargetItem.type === "sucursal" ? "la sucursal" : "el negocio"}{" "}
+                  <strong style={{ color: "var(--text-primary)" }}>"{deleteTargetItem.name}"</strong> con el estado{" "}
+                  <strong style={{ color: "var(--primary)" }}>Atención (Para eliminar)</strong>.
+                  <div style={{ marginTop: "8px", padding: "10px 12px", background: "rgba(0, 0, 0, 0.03)", border: "1px solid var(--border-color)", borderRadius: "var(--radius-sm)", color: "var(--text-primary)", fontSize: "0.78rem" }}>
+                    ℹ️ Recuerda que la eliminación definitiva de negocios y sucursales únicamente la realiza el <strong>Super Administrador</strong>. Al confirmar, quedará marcado con una alerta de <strong>Atención</strong> para su baja.
+                  </div>
+                  <div style={{ marginTop: "8px", padding: "10px 12px", background: "rgba(247, 52, 12, 0.06)", border: "1px solid rgba(247, 52, 12, 0.2)", borderRadius: "var(--radius-sm)", color: "var(--text-primary)", fontSize: "0.78rem" }}>
+                    🔒 Por seguridad, ingresa la contraseña de tu cuenta (<strong>{currentUserEmail || "usuario actual"}</strong>) para autorizar este cambio de estado.
+                  </div>
+                </div>
+
+                {deleteError && (
+                  <div style={{
+                    padding: "10px 12px",
+                    background: "rgba(247, 52, 12, 0.08)",
+                    border: "1px solid rgba(247, 52, 12, 0.25)",
+                    borderRadius: "var(--radius-sm)",
+                    color: "var(--primary)",
+                    fontSize: "0.8rem",
+                    marginBottom: "14px",
+                    display: "flex",
+                    alignItems: "center",
+                    gap: "8px"
+                  }}>
+                    <AlertCircle size={15} /> {deleteError}
+                  </div>
+                )}
+
+                <form onSubmit={handleConfirmSecureDelete} style={{ display: "flex", flexDirection: "column", gap: "14px" }}>
+                  <div className={styles.formGroup}>
+                    <label className={styles.inputLabel} style={{ fontWeight: 600, color: "var(--text-primary)" }}>
+                      Contraseña de tu usuario *
+                    </label>
+                    <input
+                      type="password"
+                      required
+                      autoFocus
+                      placeholder="Ingresa tu contraseña actual..."
+                      value={deleteUserPassword}
+                      onChange={(e) => setDeleteUserPassword(e.target.value)}
+                      className={styles.formInput}
+                      style={{ padding: "10px 12px" }}
+                      disabled={deleteIsLoading}
+                    />
+                  </div>
+
+                  <div style={{ display: "flex", justifyContent: "flex-end", gap: "10px", marginTop: "4px", borderTop: "1px solid var(--border-color)", paddingTop: "14px" }}>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setDeleteConfirmModalOpen(false);
+                        setDeleteTargetItem(null);
+                        setDeleteUserPassword("");
+                        setDeleteError("");
+                      }}
+                      disabled={deleteIsLoading}
+                      style={{
+                        padding: "8px 16px",
+                        background: "rgba(0, 0, 0, 0.04)",
+                        border: "1px solid var(--border-color)",
+                        borderRadius: "var(--radius-md)",
+                        color: "var(--text-primary)",
+                        fontWeight: 600,
+                        fontSize: "0.84rem",
+                        cursor: "pointer"
+                      }}
+                    >
+                      Cancelar
+                    </button>
+                    <button
+                      type="submit"
+                      disabled={deleteIsLoading}
+                      style={{
+                        padding: "8px 18px",
+                        background: "var(--primary)",
+                        border: "none",
+                        borderRadius: "var(--radius-md)",
+                        color: "#ffffff",
+                        fontWeight: 600,
+                        fontSize: "0.84rem",
+                        cursor: "pointer",
+                        display: "inline-flex",
+                        alignItems: "center",
+                        gap: "6px",
+                        boxShadow: "0 2px 4px rgba(247, 52, 12, 0.25)"
+                      }}
+                    >
+                      <AlertCircle size={14} />
+                      {deleteIsLoading ? "Verificando..." : "Marcar con Atención"}
                     </button>
                   </div>
                 </form>
