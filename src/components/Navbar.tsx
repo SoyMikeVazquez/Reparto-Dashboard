@@ -72,8 +72,8 @@ export const Navbar: React.FC<NavbarProps> = ({ activeTab }) => {
       subtitle: "Control financiero detallado, desglose por pedidos y dispersiones"
     },
     "broker-order-history": {
-      title: "Historial de Pedidos",
-      subtitle: "Registro y seguimiento de todas las órdenes y entregas gestionadas por tu red"
+      title: "Pedidos en Vivo e Historial",
+      subtitle: "Monitoreo en tiempo real del movimiento de repartidores y registro histórico de entregas"
     },
     "broker-companies": {
       title: "Gestión de Sucursales y Tarifas",

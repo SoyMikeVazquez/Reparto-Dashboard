@@ -21,6 +21,8 @@ CREATE TABLE IF NOT EXISTS public.deliveries (
 
 -- 2. Asegurar que las columnas específicas existan (por si la tabla ya existía anteriormente)
 ALTER TABLE public.deliveries ADD COLUMN IF NOT EXISTS driver_id text NULL;
+ALTER TABLE public.deliveries ADD COLUMN IF NOT EXISTS id_repartidor text NULL;
+ALTER TABLE public.deliveries ADD COLUMN IF NOT EXISTS phone text NULL;
 ALTER TABLE public.deliveries ADD COLUMN IF NOT EXISTS "idEmpresa" text NULL;
 ALTER TABLE public.deliveries ADD COLUMN IF NOT EXISTS order_id text NULL;
 

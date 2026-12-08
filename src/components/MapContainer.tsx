@@ -2,17 +2,28 @@
 
 import React, { useEffect, useRef, useState } from "react";
 import styles from "./MapContainer.module.css";
-import { useDashboard } from "../context/DashboardContext";
+import { useDashboard, Driver, Delivery, Branch } from "../context/DashboardContext";
 import { Layers, Navigation } from "lucide-react";
 import type L from "leaflet";
 import type mapboxgl from "mapbox-gl";
 
 interface MapContainerProps {
   selectedOrderId?: string | null;
+  customDrivers?: Driver[];
+  customDeliveries?: Delivery[];
+  customBranches?: Branch[];
 }
 
-export const MapContainer: React.FC<MapContainerProps> = ({ selectedOrderId }) => {
-  const { drivers, deliveries, settings, orders, branches } = useDashboard();
+export const MapContainer: React.FC<MapContainerProps> = ({ 
+  selectedOrderId,
+  customDrivers,
+  customDeliveries,
+  customBranches
+}) => {
+  const { drivers: ctxDrivers, deliveries: ctxDeliveries, settings, orders, branches: ctxBranches } = useDashboard();
+  const drivers = customDrivers || ctxDrivers;
+  const deliveries = customDeliveries || ctxDeliveries;
+  const branches = customBranches || ctxBranches;
   const mapContainerRef = useRef<HTMLDivElement>(null);
   const [mapType, setMapType] = useState<"leaflet" | "mapbox" | "loading">("loading");
   const [selectedOrderRoute, setSelectedOrderRoute] = useState<[number, number][]>([]);
@@ -728,7 +739,17 @@ export const MapContainer: React.FC<MapContainerProps> = ({ selectedOrderId }) =
             if (active) {
               mapInstanceRef.current = map;
               setMapType("mapbox");
+              map.resize();
+              setTimeout(() => {
+                if (mapInstanceRef.current) {
+                  (mapInstanceRef.current as any).resize?.();
+                }
+              }, 250);
             }
+          });
+
+          map.on("error", (e) => {
+            console.warn("Mapbox GL warning:", e);
           });
         } catch (err) {
           console.error("Error initializing Mapbox GL, falling back to Leaflet:", err);
@@ -778,8 +799,19 @@ export const MapContainer: React.FC<MapContainerProps> = ({ selectedOrderId }) =
 
     initialize();
 
+    const resizeObserver = new ResizeObserver(() => {
+      if (mapInstanceRef.current && typeof (mapInstanceRef.current as any).resize === "function") {
+        (mapInstanceRef.current as any).resize();
+      }
+    });
+
+    if (mapContainerRef.current) {
+      resizeObserver.observe(mapContainerRef.current);
+    }
+
     return () => {
       active = false;
+      resizeObserver.disconnect();
       cleanupMaps();
     };
   }, [settings.mapboxToken, settings.mapZoom]);

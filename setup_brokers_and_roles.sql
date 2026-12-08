@@ -27,9 +27,16 @@ CREATE TABLE IF NOT EXISTS public.repartidores (
     created_at timestamp with time zone DEFAULT timezone('utc'::text, now()) NOT NULL
 );
 
--- 3. Habilitar RLS para las nuevas tablas
+-- 3. Habilitar RLS para las nuevas tablas y asegurar columnas de GPS
 ALTER TABLE public.brokers ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.repartidores ENABLE ROW LEVEL SECURITY;
+
+ALTER TABLE public.repartidores ADD COLUMN IF NOT EXISTS lat double precision NULL;
+ALTER TABLE public.repartidores ADD COLUMN IF NOT EXISTS lng double precision NULL;
+ALTER TABLE public.repartidores ADD COLUMN IF NOT EXISTS current_lat double precision NULL;
+ALTER TABLE public.repartidores ADD COLUMN IF NOT EXISTS current_lng double precision NULL;
+ALTER TABLE public.repartidores ADD COLUMN IF NOT EXISTS is_online boolean DEFAULT false;
+ALTER TABLE public.repartidores ADD COLUMN IF NOT EXISTS activo boolean DEFAULT true;
 
 -- 4. Políticas de acceso total público (Puedes restringir esto luego si lo necesitas)
 DO $$

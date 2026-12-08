@@ -110,16 +110,17 @@ export const Sidebar: React.FC<SidebarProps> = ({
   if (superAdmin) {
     navItems = [
       { id: "admin-earnings", label: "Gestor de ganancias", icon: DollarSign },
+      { id: "admin-orders", label: "Historial de Órdenes", icon: ClipboardList },
+      { id: "broker-earnings", label: "Ingresos de Brokers", icon: TrendingUp },
+      { id: "driver-earnings", label: "Ingresos de Repartidores", icon: Truck },
       { id: "create-company", label: "Creador de empresas", icon: Building },
       { id: "create-broker", label: "Creador de Brokers", icon: Users },
-      { id: "broker-earnings", label: "Gestor de ingresos de Brokers", icon: TrendingUp },
-      { id: "driver-earnings", label: "Gestor de ingresos de Repartidores", icon: Truck },
     ];
   } else if (isBroker) {
     navItems = [
       { id: "broker-my-earnings", label: "Gestión de ingresos", icon: TrendingUp },
+      { id: "broker-order-history", label: "Historial y Pedidos", icon: ClipboardList },
       { id: "broker-drivers", label: "Gestión de repartidores", icon: Truck },
-      { id: "broker-order-history", label: "Historial de pedidos", icon: ClipboardList },
       { id: "broker-companies", label: "Gestión de sucursales", icon: Store },
     ];
   } else if (isRepartidor) {

@@ -294,22 +294,22 @@ const mapDeliveryToDb = (del: Delivery): DbDeliveryRow => ({
   lng: del.lng,
   driver_id: del.driverId || null,
   items: del.items,
-  created_time: del.createdTime,
+  created_time: del.createdTime && del.createdTime.includes('T') ? del.createdTime : new Date().toISOString(),
   delivered_time: del.deliveredTime || null,
   idEmpresa: del.idEmpresa,
   order_id: del.orderId || null
 });
 
-const mapDbToDelivery = (row: DbDeliveryRow): Delivery => ({
+const mapDbToDelivery = (row: any): Delivery => ({
   id: row.id,
   customer: row.customer,
   address: row.address,
   status: row.status,
   lat: row.lat,
   lng: row.lng,
-  driverId: row.driver_id || null,
+  driverId: row.driver_id || row.id_repartidor || null,
   items: row.items,
-  createdTime: row.created_time,
+  createdTime: row.created_time || "",
   deliveredTime: row.delivered_time || null,
   idEmpresa: row.idEmpresa,
   orderId: row.order_id || undefined
@@ -1029,6 +1029,48 @@ export const DashboardProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     }
   }, [currentCompanyId]);
 
+  // 1.1 Real-time background sync for Deliveries & Orders (sincronización en vivo con la app móvil de repartidores)
+  useEffect(() => {
+    if (!currentCompanyId) return;
+
+    const syncLiveOrdersAndDeliveries = async () => {
+      try {
+        const [delRes, ordRes] = await Promise.all([
+          supabase.from("deliveries").select("*").eq("idEmpresa", currentCompanyId).order("id", { ascending: false }),
+          supabase.from("ordenes").select("*").eq("id_empresa", currentCompanyId).order("id", { ascending: false })
+        ]);
+
+        if (!delRes.error && delRes.data && delRes.data.length > 0) {
+          setDeliveries(delRes.data.map(mapDbToDelivery));
+        }
+        if (!ordRes.error && ordRes.data && ordRes.data.length > 0) {
+          setOrders(ordRes.data.map(mapDbToOrder));
+        }
+      } catch {
+        // Silent fail
+      }
+    };
+
+    // Polling periódico cada 6 segundos
+    const pollInterval = setInterval(syncLiveOrdersAndDeliveries, 6000);
+
+    // Canal Realtime de Supabase
+    const channel = supabase
+      .channel(`rt-orders-deliveries-${currentCompanyId}`)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'deliveries' }, () => {
+        syncLiveOrdersAndDeliveries();
+      })
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'ordenes' }, () => {
+        syncLiveOrdersAndDeliveries();
+      })
+      .subscribe();
+
+    return () => {
+      clearInterval(pollInterval);
+      supabase.removeChannel(channel);
+    };
+  }, [currentCompanyId]);
+
   const setMapboxToken = (token: string) => {
     localStorage.setItem("reparto_mapbox_token", token);
     setSettings((prev) => ({ ...prev, mapboxToken: token }));
@@ -1262,7 +1304,7 @@ export const DashboardProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       id: `del-${Date.now()}`,
       status: "pending",
       driverId: null,
-      createdTime: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
+      createdTime: new Date().toISOString(),
       deliveredTime: null,
       idEmpresa: currentCompanyId
     };
@@ -1887,6 +1929,62 @@ export const DashboardProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         if (error) throw error;
       } catch (err) {
         console.error("Error inserting order in Supabase:", err);
+      }
+    }
+
+    // Si es a domicilio, sincronizar automáticamente a 'deliveries' para que el repartidor activo lo tome en vivo
+    if (newOrder.tipoEntrega === "a_domicilio") {
+      const itemsSummary = Array.isArray(newOrder.products)
+        ? newOrder.products.map((p: any) => `${p.quantity || 1}x ${p.name || "Producto"}`).join(", ")
+        : "Entrega a domicilio";
+
+      // Determinar coordenadas con fallback a la sucursal seleccionada si faltan
+      let deliveryLat = newOrder.lat;
+      let deliveryLng = newOrder.lng;
+      if (!deliveryLat || !deliveryLng) {
+        const foundBranch = branches.find(b => b.id === newOrder.idSucursal);
+        if (foundBranch && foundBranch.lat && foundBranch.lng) {
+          deliveryLat = foundBranch.lat + 0.002;
+          deliveryLng = foundBranch.lng + 0.002;
+        } else {
+          deliveryLat = 19.4185;
+          deliveryLng = -99.1620;
+        }
+      }
+
+      const nowIso = new Date().toISOString();
+
+      const newDelivery: Delivery = {
+        id: `del-${Date.now()}`,
+        customer: newOrder.customerName,
+        address: newOrder.address,
+        lat: deliveryLat,
+        lng: deliveryLng,
+        status: "pending",
+        driverId: null, // Queda sin asignar para que un repartidor lo tome desde la app móvil
+        createdTime: nowIso,
+        deliveredTime: null,
+        idEmpresa: companyId,
+        orderId: newOrder.id,
+        items: itemsSummary
+      };
+
+      setDeliveries((prev) => [newDelivery, ...prev]);
+
+      if (isSupabaseEnabledRef.current) {
+        try {
+          const dbRow = mapDeliveryToDb(newDelivery);
+          const { error: insErr } = await supabase.from("deliveries").insert({
+            ...dbRow,
+            driver_id: null,
+            created_time: nowIso
+          });
+          if (insErr) {
+            console.error("Error auto-inserting delivery in Supabase:", insErr);
+          }
+        } catch (delErr) {
+          console.error("Error auto-inserting delivery in Supabase:", delErr);
+        }
       }
     }
   };
