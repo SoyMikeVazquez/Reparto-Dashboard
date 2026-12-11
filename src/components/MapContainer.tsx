@@ -2,17 +2,28 @@
 
 import React, { useEffect, useRef, useState } from "react";
 import styles from "./MapContainer.module.css";
-import { useDashboard } from "../context/DashboardContext";
+import { useDashboard, Driver, Delivery, Branch } from "../context/DashboardContext";
 import { Layers, Navigation } from "lucide-react";
 import type L from "leaflet";
 import type mapboxgl from "mapbox-gl";
 
 interface MapContainerProps {
   selectedOrderId?: string | null;
+  customDrivers?: Driver[];
+  customDeliveries?: Delivery[];
+  customBranches?: Branch[];
 }
 
-export const MapContainer: React.FC<MapContainerProps> = ({ selectedOrderId }) => {
-  const { drivers, deliveries, settings, orders, branches } = useDashboard();
+export const MapContainer: React.FC<MapContainerProps> = ({ 
+  selectedOrderId,
+  customDrivers,
+  customDeliveries,
+  customBranches
+}) => {
+  const { drivers: ctxDrivers, deliveries: ctxDeliveries, settings, orders, branches: ctxBranches } = useDashboard();
+  const drivers = customDrivers || ctxDrivers;
+  const deliveries = customDeliveries || ctxDeliveries;
+  const branches = customBranches || ctxBranches;
   const mapContainerRef = useRef<HTMLDivElement>(null);
   const [mapType, setMapType] = useState<"leaflet" | "mapbox" | "loading">("loading");
   const [selectedOrderRoute, setSelectedOrderRoute] = useState<[number, number][]>([]);
@@ -321,7 +332,7 @@ export const MapContainer: React.FC<MapContainerProps> = ({ selectedOrderId }) =
     if (selectedOrder && hasBranchCoords && selectedOrder.lat && selectedOrder.lng) {
       // Branch marker
       const startIcon = L.divIcon({
-        html: `<div style="background: #0f172a; width: 16px; height: 16px; border: 3px solid white; border-radius: 50%; box-shadow: 0 0 10px rgba(0,0,0,0.5);"></div>`,
+        html: `<div style="background: #000000; width: 16px; height: 16px; border: 3px solid white; border-radius: 50%; box-shadow: 0 0 10px rgba(0,0,0,0.5);"></div>`,
         className: "",
         iconSize: [16, 16],
         iconAnchor: [8, 8]
@@ -432,7 +443,7 @@ export const MapContainer: React.FC<MapContainerProps> = ({ selectedOrderId }) =
 
         // Add Popup
         const popup = new mapboxgl.Popup({ offset: 15 }).setHTML(`
-          <div style="font-family: var(--font-family); color: #000; padding: 4px; min-width: 140px;">
+          <div style="font-family: var(--font-family); color: #000000; padding: 4px; min-width: 140px;">
             <strong style="font-size: 0.9rem;">${driver.name}</strong><br/>
             <span style="font-size: 0.75rem;">${driver.vehicle} • ${driver.phone}</span><br/>
             <div style="margin-top: 6px; display: flex; justify-content: space-between; align-items: center; font-size: 0.75rem;">
@@ -474,7 +485,7 @@ export const MapContainer: React.FC<MapContainerProps> = ({ selectedOrderId }) =
       }
 
       const markerId = `delivery-${delivery.id}`;
-      const color = delivery.status === "pending" ? "#F7340C" : "#0f172a";
+      const color = delivery.status === "pending" ? "#F7340C" : "#000000";
 
       if (mapboxMarkersRef.current[markerId]) {
         mapboxMarkersRef.current[markerId].setLngLat([delivery.lng, delivery.lat]);
@@ -501,7 +512,7 @@ export const MapContainer: React.FC<MapContainerProps> = ({ selectedOrderId }) =
         el.appendChild(inner);
 
         const popup = new mapboxgl.Popup({ offset: 15 }).setHTML(`
-          <div style="font-family: var(--font-family); color: #000; padding: 4px; min-width: 150px;">
+          <div style="font-family: var(--font-family); color: #000000; padding: 4px; min-width: 150px;">
             <strong style="font-size: 0.85rem;">Orden: ${delivery.customer}</strong><br/>
             <span style="font-size: 0.75rem;">${delivery.address}</span><br/>
             <p style="font-size: 0.7rem; margin-top: 4px;">Items: ${delivery.items}</p>
@@ -603,7 +614,7 @@ export const MapContainer: React.FC<MapContainerProps> = ({ selectedOrderId }) =
         const el = document.createElement("div");
         el.style.width = "16px";
         el.style.height = "16px";
-        el.style.backgroundColor = "#0f172a";
+        el.style.backgroundColor = "#000000";
         el.style.border = "3px solid white";
         el.style.borderRadius = "50%";
         el.style.boxShadow = "0 0 10px rgba(0,0,0,0.5)";
@@ -728,7 +739,17 @@ export const MapContainer: React.FC<MapContainerProps> = ({ selectedOrderId }) =
             if (active) {
               mapInstanceRef.current = map;
               setMapType("mapbox");
+              map.resize();
+              setTimeout(() => {
+                if (mapInstanceRef.current) {
+                  (mapInstanceRef.current as any).resize?.();
+                }
+              }, 250);
             }
+          });
+
+          map.on("error", (e) => {
+            console.warn("Mapbox GL warning:", e);
           });
         } catch (err) {
           console.error("Error initializing Mapbox GL, falling back to Leaflet:", err);
@@ -778,8 +799,19 @@ export const MapContainer: React.FC<MapContainerProps> = ({ selectedOrderId }) =
 
     initialize();
 
+    const resizeObserver = new ResizeObserver(() => {
+      if (mapInstanceRef.current && typeof (mapInstanceRef.current as any).resize === "function") {
+        (mapInstanceRef.current as any).resize();
+      }
+    });
+
+    if (mapContainerRef.current) {
+      resizeObserver.observe(mapContainerRef.current);
+    }
+
     return () => {
       active = false;
+      resizeObserver.disconnect();
       cleanupMaps();
     };
   }, [settings.mapboxToken, settings.mapZoom]);

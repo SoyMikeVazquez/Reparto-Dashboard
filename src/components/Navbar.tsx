@@ -57,6 +57,14 @@ export const Navbar: React.FC<NavbarProps> = ({ activeTab }) => {
       title: "Gestor de Ingresos de Repartidores",
       subtitle: "Tarifas de envío devengadas, propinas acumuladas y balance por conductor"
     },
+    "network-map": {
+      title: "Mapa Interactivo de Red",
+      subtitle: "Panorama visual en vivo de brokers, empresas afiliadas y repartidores asignados"
+    },
+    "corporate-mail": {
+      title: "Correo Corporativo",
+      subtitle: "Consultas, categorización y envío directo desde admin@pideloseguro.com (Hostinger)"
+    },
 
     // Broker
     "broker-my-earnings": {
@@ -72,8 +80,8 @@ export const Navbar: React.FC<NavbarProps> = ({ activeTab }) => {
       subtitle: "Control financiero detallado, desglose por pedidos y dispersiones"
     },
     "broker-order-history": {
-      title: "Historial de Pedidos",
-      subtitle: "Registro y seguimiento de todas las órdenes y entregas gestionadas por tu red"
+      title: "Pedidos en Vivo e Historial",
+      subtitle: "Monitoreo en tiempo real del movimiento de repartidores y registro histórico de entregas"
     },
     "broker-companies": {
       title: "Gestión de Negocios",

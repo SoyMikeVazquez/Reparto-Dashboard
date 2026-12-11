@@ -7,7 +7,7 @@ import { supabase } from "../utils/supabaseClient";
 import { Shield, Mail, Lock, ArrowRight, User, Phone, Briefcase, Building } from "lucide-react";
 
 const MOCK_COMPANIES = [
-  { idEmpresa: "emp-mock-1", Nombre_Empresa: "Reparto Express Local", foto_empresa: "https://images.unsplash.com/photo-1526367790999-015078648c7e?w=120&auto=format&fit=crop" },
+  { idEmpresa: "emp-mock-1", Nombre_Empresa: "Pídelo Seguro", foto_empresa: "https://images.unsplash.com/photo-1526367790999-015078648c7e?w=120&auto=format&fit=crop" },
   { idEmpresa: "emp-mock-2", Nombre_Empresa: "Fast Food CDMX Delivery", foto_empresa: "https://images.unsplash.com/photo-1513104890138-7c749659a591?w=120&auto=format&fit=crop" },
   { idEmpresa: "emp-mock-3", Nombre_Empresa: "Logística Nacional S.A.", foto_empresa: "https://images.unsplash.com/photo-1586528116311-ad8dd3c8310d?w=120&auto=format&fit=crop" }
 ];
@@ -53,8 +53,42 @@ export default function Login() {
   const [message, setMessage] = useState("");
   const [isLoading, setIsLoading] = useState(false);
 
-  // If already logged in, redirect straight to dashboard
+  // Helper to enforce single active session across tabs/windows on this computer
+  const activateSingleSession = () => {
+    const token =
+      typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
+        ? crypto.randomUUID()
+        : `${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+    localStorage.setItem("reparto_session_token", token);
+    sessionStorage.setItem("reparto_session_token", token);
+    if (typeof BroadcastChannel !== "undefined") {
+      try {
+        const bc = new BroadcastChannel("reparto_single_session");
+        bc.postMessage({ type: "NEW_SESSION", sessionToken: token });
+        bc.close();
+      } catch {
+        // Ignore BroadcastChannel errors
+      }
+    }
+  };
+
+  // If already logged in (unless redirected due to session conflict/logout), redirect straight to dashboard
   useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const reason = params.get("reason");
+    if (reason === "session_replaced") {
+      setError("Se cerró tu sesión anterior porque se inició otra sesión en esta computadora.");
+      return;
+    }
+    if (reason === "duplicate_tab") {
+      setError("Solo se permite una ventana del panel abierta a la vez en esta computadora. Esta ventana se cerró al abrir otra.");
+      return;
+    }
+    if (reason === "logged_out") {
+      setMessage("Sesión cerrada correctamente.");
+      return;
+    }
+
     const isLoggedIn = localStorage.getItem("reparto_logged_in");
     if (isLoggedIn === "true") {
       router.push("/dashboard");
@@ -276,6 +310,7 @@ export default function Login() {
           }
 
           // Save user profile details
+          activateSingleSession();
           localStorage.setItem("reparto_logged_in", "true");
           localStorage.setItem(
             "reparto_user_profile",
@@ -308,7 +343,7 @@ export default function Login() {
 
     if (matchedLocal) {
       // Load company name from local list or mock list
-      let companyName = matchedLocal.Rol === "Broker" ? "Broker Logístico" : matchedLocal.Rol === "Repartidor" ? "Flota de Reparto" : "Reparto Express Local";
+      let companyName = matchedLocal.Rol === "Broker" ? "Broker Logístico" : matchedLocal.Rol === "Repartidor" ? "Flota de Reparto" : "Pídelo Seguro";
       let companyLogo = "";
       const localCompanies = JSON.parse(localStorage.getItem("reparto_local_companies") || "[]");
       const matchedCompany = [...localCompanies, ...MOCK_COMPANIES].find(
@@ -319,6 +354,7 @@ export default function Login() {
         companyLogo = matchedCompany.foto_empresa || "";
       }
 
+      activateSingleSession();
       localStorage.setItem("reparto_logged_in", "true");
       localStorage.setItem(
         "reparto_user_profile",
@@ -361,6 +397,7 @@ export default function Login() {
             }
           }
 
+          activateSingleSession();
           localStorage.setItem("reparto_logged_in", "true");
           localStorage.setItem(
             "reparto_user_profile",
@@ -667,11 +704,11 @@ export default function Login() {
           <div className={styles.logo}>
             <img 
               src="/logo oficial.png" 
-              alt="Reparto Logo" 
+              alt="Pídelo Seguro Logo" 
               className={styles.logoImg} 
             />
           </div>
-          <h2 className={styles.title}>Reparto Control</h2>
+          <h2 className={styles.title}>Pídelo Seguro</h2>
           <p className={styles.subtitle}>
             {isRegisterMode ? "Crear Nueva Cuenta de Operador" : "Gestor de Entregas & Monitoreo GPS"}
           </p>
@@ -690,7 +727,7 @@ export default function Login() {
               </span>
               <input
                 type="email"
-                placeholder="correo@reparto.mx"
+                placeholder="correo@pideloseguro.com"
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 className={styles.input}
@@ -852,7 +889,7 @@ export default function Login() {
                       <span className={styles.inputIcon}><Building size={16} /></span>
                       <input
                         type="text"
-                        placeholder="Ej. Reparto Express CDMX"
+                        placeholder="Ej. Pídelo Seguro CDMX"
                         value={newCompanyName}
                         onChange={(e) => setNewCompanyName(e.target.value)}
                         className={styles.input}

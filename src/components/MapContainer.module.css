@@ -6,7 +6,7 @@
   border-radius: var(--radius-lg);
   overflow: hidden;
   border: 1px solid var(--border-color);
-  background: #111827;
+  background: #000000;
 }
 
 @media (max-width: 768px) {

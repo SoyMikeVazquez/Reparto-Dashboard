@@ -9,23 +9,23 @@
   --border-color: #e2e8f0;
   --border-color-hover: #cbd5e1;
   
-  --text-primary: #0f172a; /* Slate 900 */
+  --text-primary: #000000; /* Slate 900 */
   --text-secondary: #475569; /* Slate 600 */
   --text-muted: #64748b; /* Slate 500 */
   
   /* Brand/Status Colors - White, Black, and Red Tone #F7340C */
   --primary: #F7340C; 
   --primary-glow: rgba(247, 52, 12, 0.06);
-  --secondary: #0f172a; /* Black / Slate */
-  --secondary-glow: rgba(15, 23, 42, 0.05);
+  --secondary: #000000; /* Black / Slate */
+  --secondary-glow: rgba(0, 0, 0, 0.05);
   
   --success: #F7340C; /* Red */
   --success-glow: rgba(247, 52, 12, 0.06);
-  --warning: #0f172a; /* Black */
-  --warning-glow: rgba(15, 23, 42, 0.05);
+  --warning: #000000; /* Black */
+  --warning-glow: rgba(0, 0, 0, 0.05);
   --danger: #dc2626; /* Red */
   --danger-glow: rgba(220, 38, 38, 0.06);
-  --info: #0f172a; /* Black */
+  --info: #000000; /* Black */
   
   /* Typography */
   --font-family: var(--font-geist-sans), -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;

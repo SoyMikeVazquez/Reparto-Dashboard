@@ -1,6 +1,11 @@
 # Redirect 403 and 404 errors to the main site URL
-ErrorDocument 403 https://dashboard.reparto.mx/
-ErrorDocument 404 https://dashboard.reparto.mx/
+ErrorDocument 403 https://dashboard.pideloseguro.com/
+ErrorDocument 404 https://dashboard.pideloseguro.com/
+
+# Protect Hostinger mail credentials file from direct HTTP access
+<Files "hostinger-mail-config.php">
+  Require all denied
+</Files>
 
 # Disable directory indexing to prevent 403 Forbidden errors
 Options -Indexes

@@ -29,7 +29,7 @@ export async function POST(request: Request) {
     }
 
     let { data, error } = await resend.emails.send({
-      from: `Reparto Control <${fromEmail}>`,
+      from: `Pídelo Seguro <${fromEmail}>`,
       to: recipients,
       subject: subject,
       html: html,
@@ -39,7 +39,7 @@ export async function POST(request: Request) {
     if (error && fromEmail !== "onboarding@resend.dev") {
       console.warn("Primary fromEmail failed, retrying with onboarding@resend.dev:", error.message || error);
       const retry = await resend.emails.send({
-        from: "Reparto Control <onboarding@resend.dev>",
+        from: "Pídelo Seguro <onboarding@resend.dev>",
         to: recipients,
         subject: subject,
         html: html,

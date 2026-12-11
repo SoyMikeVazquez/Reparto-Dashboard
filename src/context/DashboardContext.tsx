@@ -222,7 +222,7 @@ const mapDbUserToDriver = (row: any): Driver => {
     }
   }
 
-  const colors = ["#F7340C", "#0f172a", "#334155", "#ef4444", "#dc2626", "#1e293b"];
+  const colors = ["#F7340C", "#000000", "#334155", "#ef4444", "#dc2626", "#1e293b"];
   let colorIndex = 0;
   if (row.IDUser) {
     let sum = 0;
@@ -295,22 +295,22 @@ const mapDeliveryToDb = (del: Delivery): DbDeliveryRow => ({
   lng: del.lng,
   driver_id: del.driverId || null,
   items: del.items,
-  created_time: del.createdTime,
+  created_time: del.createdTime && del.createdTime.includes('T') ? del.createdTime : new Date().toISOString(),
   delivered_time: del.deliveredTime || null,
   idEmpresa: del.idEmpresa,
   order_id: del.orderId || null
 });
 
-const mapDbToDelivery = (row: DbDeliveryRow): Delivery => ({
+const mapDbToDelivery = (row: any): Delivery => ({
   id: row.id,
   customer: row.customer,
   address: row.address,
   status: row.status,
   lat: row.lat,
   lng: row.lng,
-  driverId: row.driver_id || null,
+  driverId: row.driver_id || row.id_repartidor || null,
   items: row.items,
-  createdTime: row.created_time,
+  createdTime: row.created_time || "",
   deliveredTime: row.delivered_time || null,
   idEmpresa: row.idEmpresa,
   orderId: row.order_id || undefined
@@ -490,7 +490,7 @@ const INITIAL_DRIVERS: Driver[] = [
     speed: 0,
     rating: 4.9,
     battery: 95,
-    color: "#0f172a",
+    color: "#000000",
     currentRoute: [],
     routeIndex: 0,
     idEmpresa: "emp-mock-1"
@@ -561,7 +561,7 @@ const INITIAL_PERSONNEL: Staff[] = [
     id: "stf-1",
     name: "Eduardo Torres",
     role: "Dispatcher",
-    email: "eduardo@reparto.com",
+    email: "eduardo@pideloseguro.com",
     status: "active",
     shift: "Matutino"
   },
@@ -569,7 +569,7 @@ const INITIAL_PERSONNEL: Staff[] = [
     id: "stf-2",
     name: "Ana Gabriela López",
     role: "Administrador",
-    email: "ana.lopez@reparto.com",
+    email: "ana.lopez@pideloseguro.com",
     status: "active",
     shift: "Vespertino"
   }
@@ -756,9 +756,9 @@ const notifyAffiliatedBrokersByEmail = async (
     const subject = `Nuevo ${tipoLabel} - ${companyName} (#${String(details.orderId).slice(0, 8).toUpperCase()})`;
 
     const emailHtml = `
-      <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; padding: 24px; border: 1px solid #e2e8f0; border-radius: 8px; max-width: 600px; color: #0f172a; background: #ffffff;">
+      <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; padding: 24px; border: 1px solid #e2e8f0; border-radius: 8px; max-width: 600px; color: #000000; background: #ffffff;">
         <div style="border-bottom: 2px solid #F7340C; padding-bottom: 12px; margin-bottom: 16px;">
-          <h2 style="color: #0f172a; margin: 0; font-size: 18px;">Nuevo ${tipoLabel}</h2>
+          <h2 style="color: #000000; margin: 0; font-size: 18px;">Nuevo ${tipoLabel}</h2>
           <p style="margin: 4px 0 0; font-size: 13px; color: #475569;">
             El cliente afiliado <strong>${companyName}</strong> ha registrado un nuevo pedido para llevar.
           </p>
@@ -779,7 +779,7 @@ const notifyAffiliatedBrokersByEmail = async (
         </div>
 
         <p style="font-size: 12px; color: #64748b; margin: 0;">
-          Notificación enviada automáticamente al Broker (${matchedBrokerNames.join(", ") || Array.from(recipientEmails).join(", ")}) desde Reparto Control.
+          Notificación enviada automáticamente al Broker (${matchedBrokerNames.join(", ") || Array.from(recipientEmails).join(", ")}) desde Pídelo Seguro.
         </p>
       </div>
     `;
@@ -899,7 +899,7 @@ export const DashboardProvider: React.FC<{ children: React.ReactNode }> = ({ chi
             const seededDrivers = INITIAL_DRIVERS.map(d => ({
               IDUser: d.id,
               name: d.name,
-              mail: `${d.name.toLowerCase().replace(/\s+/g, '')}@reparto.mx`,
+              mail: `${d.name.toLowerCase().replace(/\s+/g, '')}@pideloseguro.com`,
               Rol: "Conductor",
               IDEmpresa: currentCompanyId,
               phone: d.phone ? Number(d.phone.replace(/\D/g, '')) : null,
@@ -1175,6 +1175,48 @@ export const DashboardProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     }
   }, [currentCompanyId]);
 
+  // 1.1 Real-time background sync for Deliveries & Orders (sincronización en vivo con la app móvil de repartidores)
+  useEffect(() => {
+    if (!currentCompanyId) return;
+
+    const syncLiveOrdersAndDeliveries = async () => {
+      try {
+        const [delRes, ordRes] = await Promise.all([
+          supabase.from("deliveries").select("*").eq("idEmpresa", currentCompanyId).order("id", { ascending: false }),
+          supabase.from("ordenes").select("*").eq("id_empresa", currentCompanyId).order("id", { ascending: false })
+        ]);
+
+        if (!delRes.error && delRes.data && delRes.data.length > 0) {
+          setDeliveries(delRes.data.map(mapDbToDelivery));
+        }
+        if (!ordRes.error && ordRes.data && ordRes.data.length > 0) {
+          setOrders(ordRes.data.map(mapDbToOrder));
+        }
+      } catch {
+        // Silent fail
+      }
+    };
+
+    // Polling periódico cada 6 segundos
+    const pollInterval = setInterval(syncLiveOrdersAndDeliveries, 6000);
+
+    // Canal Realtime de Supabase
+    const channel = supabase
+      .channel(`rt-orders-deliveries-${currentCompanyId}`)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'deliveries' }, () => {
+        syncLiveOrdersAndDeliveries();
+      })
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'ordenes' }, () => {
+        syncLiveOrdersAndDeliveries();
+      })
+      .subscribe();
+
+    return () => {
+      clearInterval(pollInterval);
+      supabase.removeChannel(channel);
+    };
+  }, [currentCompanyId]);
+
   const setMapboxToken = (token: string) => {
     localStorage.setItem("reparto_mapbox_token", token);
     setSettings((prev) => ({ ...prev, mapboxToken: token }));
@@ -1246,7 +1288,7 @@ export const DashboardProvider: React.FC<{ children: React.ReactNode }> = ({ chi
                   }
 
                   // Trigger Resend email receipt
-                  const recipient = "admin@reparto.mx";
+                  const recipient = "admin@pideloseguro.com";
                   const emailHtml = `
                     <div style="font-family: sans-serif; padding: 20px; border: 1px solid #eaeaea; border-radius: 10px; max-width: 600px;">
                       <h2 style="color: #F7340C; border-bottom: 2px solid #F7340C; padding-bottom: 10px; margin-top:0;">📦 Entrega Completada Exitosamente</h2>
@@ -1259,7 +1301,7 @@ export const DashboardProvider: React.FC<{ children: React.ReactNode }> = ({ chi
                         • Entregado por: ${driver.name}<br/>
                         • Hora de Finalización: ${delTime}
                       </div>
-                      <p style="font-size: 0.85rem; color: #666;">Sistema de Notificación Automática Reparto Control.</p>
+                      <p style="font-size: 0.85rem; color: #666;">Sistema de Notificación Automática Pídelo Seguro.</p>
                     </div>
                   `;
                   sendNotificationEmail(recipient, `✅ Pedido Entregado - ${completedDel.customer}`, emailHtml);
@@ -1408,7 +1450,7 @@ export const DashboardProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       id: `del-${Date.now()}`,
       status: "pending",
       driverId: null,
-      createdTime: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
+      createdTime: new Date().toISOString(),
       deliveredTime: null,
       idEmpresa: currentCompanyId
     };
@@ -1506,7 +1548,7 @@ export const DashboardProvider: React.FC<{ children: React.ReactNode }> = ({ chi
   };
 
   const addDriver = async (driver: { name: string; phone: string; vehicle: "Motocicleta" | "Bicicleta" | "Automóvil" | "Van"; modelo?: string; placas?: string; sucursales?: string[]; fotosVehiculo?: string[] }) => {
-    const colors = ["#F7340C", "#0f172a", "#334155", "#ef4444", "#dc2626", "#1e293b"];
+    const colors = ["#F7340C", "#000000", "#334155", "#ef4444", "#dc2626", "#1e293b"];
     const randomColor = colors[Math.floor(Math.random() * colors.length)];
     const lat = 19.4250 + (Math.random() - 0.5) * 0.02;
     const lng = -99.1650 + (Math.random() - 0.5) * 0.02;
@@ -1545,7 +1587,7 @@ export const DashboardProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         const { error } = await supabase.from("users").insert({
           IDUser: newDriver.id,
           name: newDriver.name,
-          mail: `${newDriver.name.toLowerCase().replace(/\s+/g, '')}@reparto.mx`,
+          mail: `${newDriver.name.toLowerCase().replace(/\s+/g, '')}@pideloseguro.com`,
           Rol: "Conductor",
           IDEmpresa: currentCompanyId,
           phone: newDriver.phone ? Number(newDriver.phone.replace(/\D/g, '')) : null,
@@ -1681,10 +1723,10 @@ export const DashboardProvider: React.FC<{ children: React.ReactNode }> = ({ chi
             • Estado: Fuera de servicio (Desconectado)
           </div>
           <p style="font-weight: bold; color: #475569;">Las órdenes activas que llevaba asignadas se han liberado y regresado a estado Pendiente para re-asignación.</p>
-          <p style="font-size: 0.85rem; color: #666; margin-top: 20px;">Reparto Control GPS - Alerta de Sistema.</p>
+          <p style="font-size: 0.85rem; color: #666; margin-top: 20px;">Pídelo Seguro GPS - Alerta de Sistema.</p>
         </div>
       `;
-      sendNotificationEmail("admin@reparto.mx", `🚨 ALERTA: Falla en Ruta - ${driverName}`, emailHtml);
+      sendNotificationEmail("admin@pideloseguro.com", `🚨 ALERTA: Falla en Ruta - ${driverName}`, emailHtml);
     }
   };
 
@@ -2041,19 +2083,35 @@ export const DashboardProvider: React.FC<{ children: React.ReactNode }> = ({ chi
 
     if (isTakeawayOrDelivery) {
       const itemsText = Array.isArray(newOrder.products)
-        ? newOrder.products.map((p) => `${p.quantity}x ${p.name}`).join(", ")
-        : "";
+        ? newOrder.products.map((p: any) => `${p.quantity || 1}x ${p.name || "Producto"}`).join(", ")
+        : "Entrega a domicilio";
+
+      // Determinar coordenadas con fallback a la sucursal seleccionada si faltan
+      let deliveryLat = newOrder.lat;
+      let deliveryLng = newOrder.lng;
+      if (!deliveryLat || !deliveryLng) {
+        const foundBranch = branches.find((b) => b.id === newOrder.idSucursal);
+        if (foundBranch && foundBranch.lat && foundBranch.lng) {
+          deliveryLat = foundBranch.lat + 0.002;
+          deliveryLng = foundBranch.lng + 0.002;
+        } else {
+          deliveryLat = 25.6866;
+          deliveryLng = -100.3161;
+        }
+      }
+
+      const nowIso = new Date().toISOString();
 
       const linkedDelivery: Delivery = {
         id: `del-${Date.now()}`,
         customer: newOrder.customerName,
         address: newOrder.address,
         status: newOrder.repartidorId ? "assigned" : "pending",
-        lat: newOrder.lat || 25.6866,
-        lng: newOrder.lng || -100.3161,
+        lat: deliveryLat,
+        lng: deliveryLng,
         driverId: newOrder.repartidorId || null,
         items: itemsText,
-        createdTime: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
+        createdTime: nowIso,
         deliveredTime: null,
         idEmpresa: companyId,
         orderId: newOrder.id,
@@ -2065,6 +2123,8 @@ export const DashboardProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         try {
           const basePayload: any = {
             ...mapDeliveryToDb(linkedDelivery),
+            driver_id: linkedDelivery.driverId,
+            created_time: nowIso,
             monto_envio: Number(extraData.shippingCost || 45),
           };
           const { error: delInsertErr } = await supabase.from("deliveries").insert(basePayload);

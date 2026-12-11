@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
 import "leaflet/dist/leaflet.css";
+import "mapbox-gl/dist/mapbox-gl.css";
 import "../styles/variables.css";
 import "./globals.css";
 
@@ -23,9 +24,14 @@ export const viewport: Viewport = {
 };
 
 export const metadata: Metadata = {
-  metadataBase: new URL("https://reparto.mx"),
-  title: "Dashboard Reparto",
-  description: "Dashboard de Reparto, el software de gestión de pedidos",
+  metadataBase: new URL("https://pideloseguro.com"),
+  title: "Pídelo Seguro",
+  description: "Pídelo Seguro, plataforma de gestión de pedidos y entregas",
+  icons: {
+    icon: "/favicon.ico",
+    shortcut: "/favicon.ico",
+    apple: "/favicon.ico",
+  },
 };
 
 export default function RootLayout({

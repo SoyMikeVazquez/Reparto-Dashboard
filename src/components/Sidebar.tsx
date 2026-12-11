@@ -7,8 +7,6 @@ import {
   MapPin, 
   Users, 
   Settings, 
-  ChevronLeft, 
-  ChevronRight,
   LogOut,
   Truck,
   Shield,
@@ -22,8 +20,9 @@ import {
   Percent,
   Wallet,
   Globe,
-  Menu,
-  X
+  X,
+  Network,
+  Mail
 } from "lucide-react";
 
 interface SidebarProps {
@@ -43,7 +42,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
   isAdmin: isAdminProp,
   userRole: userRoleProp 
 }) => {
-  const [isCollapsed, setIsCollapsed] = useState(false);
+  const [isHovered, setIsHovered] = useState(false);
   const [isMobileOpen, setIsMobileOpen] = useState(false);
   const [userName, setUserName] = useState("Admin Demo");
   const [userRole, setUserRole] = useState(userRoleProp || "Administrador");
@@ -113,19 +112,22 @@ export const Sidebar: React.FC<SidebarProps> = ({
   if (superAdmin) {
     navItems = [
       { id: "admin-earnings", label: "Gestor de ganancias", icon: DollarSign },
-      { id: "create-company", label: "Creador de empresas", icon: Building },
-      { id: "broker-client-customization", label: "Personalización de empresas", icon: Globe },
+      { id: "admin-orders", label: "Historial de Órdenes", icon: ClipboardList },
+      { id: "broker-earnings", label: "Ingresos de Brokers", icon: TrendingUp },
+      { id: "driver-earnings", label: "Ingresos de Repartidores", icon: Truck },
+      { id: "network-map", label: "Mapa de Red", icon: Network },
       { id: "create-broker", label: "Creador de Brokers", icon: Users },
-      { id: "broker-earnings", label: "Gestor de ingresos de Brokers", icon: TrendingUp },
-      { id: "driver-earnings", label: "Gestor de ingresos de Repartidores", icon: Truck },
+      { id: "create-company", label: "Creador de empresas", icon: Building },
+      { id: "corporate-mail", label: "Correo Corporativo", icon: Mail },
+      { id: "broker-client-customization", label: "Personalización de empresas", icon: Globe },
     ];
   } else if (isBroker) {
     navItems = [
       { id: "broker-my-earnings", label: "Gestión de ingresos", icon: TrendingUp },
-      { id: "broker-companies", label: "Gestión de negocios", icon: Building },
-      { id: "broker-client-customization", label: "Personalización de clientes", icon: Globe },
       { id: "broker-drivers", label: "Gestión de repartidores", icon: Truck },
+      { id: "broker-companies", label: "Gestión de negocios", icon: Building },
       { id: "broker-order-history", label: "Historial de pedidos", icon: ClipboardList },
+      { id: "broker-client-customization", label: "Personalización de clientes", icon: Globe },
     ];
   } else if (isRepartidor) {
     navItems = [
@@ -133,14 +135,14 @@ export const Sidebar: React.FC<SidebarProps> = ({
       { id: "deliveries", label: "Gestionar Órdenes", icon: ClipboardList },
     ];
   } else {
-    // Cliente / Comercio (Punto de venta, productos, Pedidos enviados, Personalización de web, Sucursales, Personal)
+    // Cliente / Comercio (Punto de venta, productos, Pedidos enviados, Sucursales, Personal, Personalización de web)
     navItems = [
       { id: "orders", label: "Punto de venta", icon: Store },
       { id: "products", label: "Productos", icon: Package },
       { id: "deliveries", label: "Pedidos enviados", icon: ClipboardList },
-      { id: "web-customization", label: "Personalización de web", icon: Globe },
       { id: "branches", label: "Sucursales", icon: Building },
       { id: "personnel", label: "Personal", icon: Users },
+      { id: "web-customization", label: "Personalización de web", icon: Globe },
     ];
   }
 
@@ -155,8 +157,19 @@ export const Sidebar: React.FC<SidebarProps> = ({
     setIsMobileOpen(false);
   };
 
+  const isExpanded = isHovered || isMobileOpen;
+
   return (
     <>
+      {/* Desktop Layout Spacer (keeps content fixed without compressing) */}
+      <div className={styles.sidebarRail} aria-hidden="true" />
+
+      {/* Desktop Content Blur Backdrop when Sidebar is hovered */}
+      <div
+        className={`${styles.desktopBlurOverlay} ${isHovered ? styles.desktopBlurOverlayVisible : ""}`}
+        aria-hidden="true"
+      />
+
       {/* Mobile Backdrop Overlay */}
       {isMobileOpen && (
         <div
@@ -165,7 +178,11 @@ export const Sidebar: React.FC<SidebarProps> = ({
         />
       )}
 
-      <div className={`${styles.sidebar} ${isCollapsed ? styles.collapsed : ""} ${isMobileOpen ? styles.mobileOpen : ""}`}>
+      <div
+        onMouseEnter={() => setIsHovered(true)}
+        onMouseLeave={() => setIsHovered(false)}
+        className={`${styles.sidebar} ${isExpanded ? styles.expanded : styles.collapsed} ${isMobileOpen ? styles.mobileOpen : ""}`}
+      >
         <div className={styles.brand}>
           <button
             type="button"
@@ -185,13 +202,10 @@ export const Sidebar: React.FC<SidebarProps> = ({
           ) : (
             <img 
               src="/logo oficial.png" 
-              alt="Reparto Logo" 
+              alt="Pídelo Seguro Logo" 
               className={styles.platformLogoImg} 
             />
           )}
-          <span className={styles.brandName}>
-            {superAdmin ? "Reparto Global" : isBroker ? "Broker Console" : (companyName || "Reparto Control")}
-          </span>
         </div>
 
         <nav className={styles.nav}>
@@ -212,14 +226,6 @@ export const Sidebar: React.FC<SidebarProps> = ({
           })}
         </nav>
 
-        <button 
-          onClick={() => setIsCollapsed(!isCollapsed)} 
-          className={styles.toggleBtn}
-          aria-label="Toggle Sidebar"
-        >
-          {isCollapsed ? <ChevronRight size={16} /> : <ChevronLeft size={16} />}
-        </button>
-
         <div className={styles.footer}>
           <div className={styles.avatar}>{getInitials(userName)}</div>
           <div className={styles.footerInfo}>
@@ -230,40 +236,14 @@ export const Sidebar: React.FC<SidebarProps> = ({
           </div>
           <button 
             onClick={onLogout} 
-            style={{ marginLeft: "auto", color: "var(--danger)", padding: "6px" }}
+            className={styles.logoutBtn}
             title="Cerrar Sesión"
+            aria-label="Cerrar Sesión"
           >
             <LogOut size={18} />
           </button>
         </div>
       </div>
-
-      {/* Mobile Bottom Navigation Bar */}
-      <nav className={styles.mobileBottomNav} aria-label="Navegación móvil">
-        {navItems.map((item) => {
-          const Icon = item.icon;
-          const isActive = activeTab === item.id;
-          return (
-            <button
-              key={item.id}
-              type="button"
-              onClick={() => handleSelectTab(item.id)}
-              className={`${styles.mobileBottomNavItem} ${isActive ? styles.mobileBottomNavItemActive : ""}`}
-            >
-              <Icon size={19} />
-              <span className={styles.mobileBottomNavLabel}>{item.label}</span>
-            </button>
-          );
-        })}
-        <button
-          type="button"
-          onClick={() => setIsMobileOpen(true)}
-          className={styles.mobileBottomNavItem}
-        >
-          <Menu size={19} />
-          <span className={styles.mobileBottomNavLabel}>Cuenta</span>
-        </button>
-      </nav>
     </>
   );
 };
