@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState, useEffect, useRef } from "react";
+import { createPortal } from "react-dom";
 import { useRouter } from "next/navigation";
 import styles from "./page.module.css";
 import { supabase } from "../../utils/supabaseClient";
@@ -9,7 +10,7 @@ import { Sidebar } from "../../components/Sidebar";
 import { Navbar } from "../../components/Navbar";
 import { StatsCard } from "../../components/StatsCard";
 import { MapContainer } from "../../components/MapContainer";
-import { useDashboard, Order, Branch, Product, Staff, TarifaItem } from "../../context/DashboardContext";
+import { useDashboard, Order, Branch, Product, ProductIngredient, OrderProductItem, Staff, TarifaItem } from "../../context/DashboardContext";
 import {
   MapPin, 
   Truck, 
@@ -54,12 +55,16 @@ import {
   Filter,
   XCircle,
   Clock,
-  RefreshCw
+  RefreshCw,
+  ChevronLeft,
+  ChevronRight,
+  X
 } from "lucide-react";
 import { OrderRouteMap } from "../../components/OrderRouteMap";
 import { NetworkMapScreen } from "../../components/NetworkMapScreen";
 import { CorporateMailScreen } from "../../components/CorporateMailScreen";
 import { DriverActivityModal } from "../../components/DriverActivityModal";
+import { OrderDeliveryRouteModal } from "../../components/OrderDeliveryRouteModal";
 
 interface RouteDetails {
   distanceKm: number;
@@ -427,12 +432,17 @@ export default function Dashboard() {
     addBranch,
     updateBranch,
     removeBranch,
-    currentCompanyId
+    currentCompanyId,
+    deliveryAlerts,
+    driverDirectory,
+    dismissDeliveryAlert
   } = useDashboard();
 
   // Selected Order for map highlighting
   const [selectedOrderId, setSelectedOrderId] = useState<string | null>(null);
-  const [orderFilter, setOrderFilter] = useState<"all" | "pending" | "transit" | "delivered">("all");
+  const [orderFilter, setOrderFilter] = useState<"all" | "pending" | "transit" | "delivered" | "canceled">("all");
+  const [clientOrdersTimeframe, setClientOrdersTimeframe] = useState<"day" | "week" | "month" | "year" | "all">("day");
+  const [routeModalOrder, setRouteModalOrder] = useState<{ order: Order; matchedDelivery: any; driverName: string } | null>(null);
 
   // Form states
   const [newOrderCustomer, setNewOrderCustomer] = useState("");
@@ -457,7 +467,7 @@ export default function Dashboard() {
   const [orderPhone, setOrderPhone] = useState("");
   const [orderBranchId, setOrderBranchId] = useState("");
   const [orderZone, setOrderZone] = useState("Roma");
-  const [orderSelectedProducts, setOrderSelectedProducts] = useState<{ id: string; name: string; quantity: number; price: number }[]>([]);
+  const [orderSelectedProducts, setOrderSelectedProducts] = useState<(OrderProductItem & { cartKey?: string })[]>([]);
   const [selectedProductId, setSelectedProductId] = useState("");
   const [selectedProductQty, setSelectedProductQty] = useState(1);
   const [orderTipoEntrega, setOrderTipoEntrega] = useState<'a_domicilio' | 'para_llevar' | 'para_comer_aqui'>("a_domicilio");
@@ -469,14 +479,13 @@ export default function Dashboard() {
   const addressSelectedFromListRef = useRef(false);
   const newBranchAddressSelectedFromListRef = useRef(false);
   const editBranchAddressSelectedFromListRef = useRef(false);
-  const [ordersSubTab, setOrdersSubTab] = useState<"pos" | "monitor">("pos");
   const [posSubTab, setPosSubTab] = useState<"menu" | "checkout">("menu");
   const [productSearchQuery, setProductSearchQuery] = useState("");
   const [selectedProductCategory, setSelectedProductCategory] = useState("Todos");
 
   const [newStaffName, setNewStaffName] = useState("");
   const [newStaffEmail, setNewStaffEmail] = useState("");
-  const [newStaffRole, setNewStaffRole] = useState<string>("Dispatcher");
+  const [newStaffRole, setNewStaffRole] = useState<string>("Personal");
   const [newStaffShift, setNewStaffShift] = useState<"Matutino" | "Vespertino" | "Nocturno">("Matutino");
   const [newStaffPassword, setNewStaffPassword] = useState("");
   const [newStaffPhone, setNewStaffPhone] = useState("");
@@ -630,6 +639,15 @@ export default function Dashboard() {
   const [brokerPosStaffLoading, setBrokerPosStaffLoading] = useState(false);
   const [brokerPosStaffError, setBrokerPosStaffError] = useState("");
   const [brokerPosStaffSuccess, setBrokerPosStaffSuccess] = useState("");
+  const [brokerCompanyUsersModalComp, setBrokerCompanyUsersModalComp] = useState<any | null>(null);
+  const [brokerBasicUserName, setBrokerBasicUserName] = useState("");
+  const [brokerBasicUserEmail, setBrokerBasicUserEmail] = useState("");
+  const [brokerBasicUserPassword, setBrokerBasicUserPassword] = useState("");
+  const [brokerBasicUserRole, setBrokerBasicUserRole] = useState<"Personal" | "Dueño">("Personal");
+  const [showBrokerBasicUserPassword, setShowBrokerBasicUserPassword] = useState(false);
+  const [brokerBasicUserLoading, setBrokerBasicUserLoading] = useState(false);
+  const [brokerBasicUserError, setBrokerBasicUserError] = useState("");
+  const [brokerBasicUserSuccess, setBrokerBasicUserSuccess] = useState("");
   const [showBrokerPosStaffPassword, setShowBrokerPosStaffPassword] = useState(false);
 
   // SuperAdmin Earnings & Orders states
@@ -680,6 +698,22 @@ export default function Dashboard() {
     }
     return true;
   };
+
+  const modalOverlayStyle: React.CSSProperties = {
+    position: "fixed",
+    inset: 0,
+    background: "rgba(248, 250, 252, 0.35)",
+    backdropFilter: "blur(8px)",
+    WebkitBackdropFilter: "blur(8px)",
+    display: "flex",
+    alignItems: "center",
+    justifyContent: "center",
+    zIndex: 99999,
+    padding: "20px"
+  };
+
+  const renderModalPortal = (node: React.ReactNode) =>
+    typeof document !== "undefined" ? createPortal(node, document.body) : null;
 
   const renderReloadIconButton = (onClick: () => void, title = "Actualizar") => (
     <button
@@ -791,7 +825,9 @@ export default function Dashboard() {
 
   // Broker Sucursales states
   const [brokerSucursalSearch, setBrokerSucursalSearch] = useState("");
-  const [brokerSucursalCompanyFilter, setBrokerSucursalCompanyFilter] = useState("all");
+  const [brokerSucursalCompanyFilter, setBrokerSucursalCompanyFilter] = useState("");
+  const brokerCompaniesCarouselRef = useRef<HTMLDivElement | null>(null);
+  const brokerSucursalesCarouselRef = useRef<HTMLDivElement | null>(null);
 
 
 
@@ -845,6 +881,17 @@ export default function Dashboard() {
   const [newProductPhotoFiles, setNewProductPhotoFiles] = useState<File[]>([]);
   const [newProductPhotoPreviews, setNewProductPhotoPreviews] = useState<string[]>([]);
   const [productUploadingPhotos, setProductUploadingPhotos] = useState(false);
+  const [newProductIngredients, setNewProductIngredients] = useState<ProductIngredient[]>([]);
+  const [ingInputName, setIngInputName] = useState("");
+  const [ingInputPrice, setIngInputPrice] = useState("");
+  const [ingInputIncluded, setIngInputIncluded] = useState(true);
+
+  const [posIngredientModalProduct, setPosIngredientModalProduct] = useState<Product | null>(null);
+  const [posEditingCartIdx, setPosEditingCartIdx] = useState<number | null>(null);
+  const [posModalRemoved, setPosModalRemoved] = useState<string[]>([]);
+  const [posModalExtras, setPosModalExtras] = useState<{ name: string; price: number }[]>([]);
+  const [posCustomExtraName, setPosCustomExtraName] = useState("");
+  const [posCustomExtraPrice, setPosCustomExtraPrice] = useState("");
 
   const [newBranchName, setNewBranchName] = useState("");
   const [newBranchAddress, setNewBranchAddress] = useState("");
@@ -897,7 +944,7 @@ export default function Dashboard() {
   const [currentUserEmail, setCurrentUserEmail] = useState("");
   const [currentUserName, setCurrentUserName] = useState("");
   const [brokerSearch, setBrokerSearch] = useState("");
-  const [brokerTimeframe, setBrokerTimeframe] = useState<"day" | "week" | "month" | "year">("month");
+  const [brokerTimeframe, setBrokerTimeframe] = useState<"day" | "week" | "month" | "year" | "all">("month");
   const [brokerViewMode, setBrokerViewMode] = useState<"drivers" | "deliveries">("drivers");
   const [superAdminCompanies, setSuperAdminCompanies] = useState<any[]>([]);
   
@@ -952,6 +999,26 @@ export default function Dashboard() {
   const [newCompModalidad, setNewCompModalidad] = useState<"mensual" | "porcentaje_entrega">("mensual");
   const [newCompMontoMensual, setNewCompMontoMensual] = useState<string>("1500");
   const [newCompPorcentajeEntrega, setNewCompPorcentajeEntrega] = useState<string>("10");
+
+  // Optional manual Sucursal state in SuperAdmin company form
+  const [adminAddSucursalEnabled, setAdminAddSucursalEnabled] = useState(false);
+  const [adminSucursalNombre, setAdminSucursalNombre] = useState("");
+  const [adminSucursalTelefono, setAdminSucursalTelefono] = useState("");
+  const [adminSucursalDireccion, setAdminSucursalDireccion] = useState("");
+  const [adminSucursalLatitud, setAdminSucursalLatitud] = useState("");
+  const [adminSucursalLongitud, setAdminSucursalLongitud] = useState("");
+  const [adminSucursalLinkGoogleMaps, setAdminSucursalLinkGoogleMaps] = useState("");
+  const [adminSucursalPhotoFiles, setAdminSucursalPhotoFiles] = useState<File[]>([]);
+  const [adminSucursalPhotoPreviews, setAdminSucursalPhotoPreviews] = useState<string[]>([]);
+  const [adminSucursalTarifas, setAdminSucursalTarifas] = useState<{ min_km: number; max_km: number; precio: number }[]>([
+    { min_km: 0, max_km: 5, precio: 40 }
+  ]);
+  const [adminSucursalKmExtraEnabled, setAdminSucursalKmExtraEnabled] = useState(false);
+  const [adminSucursalKmExtraPrecio, setAdminSucursalKmExtraPrecio] = useState<number>(10);
+  const [adminSucursalShowRawJson, setAdminSucursalShowRawJson] = useState(false);
+  const [adminSucursalRawJsonText, setAdminSucursalRawJsonText] = useState(
+    JSON.stringify([{ min_km: 0, max_km: 5, precio: 40 }], null, 2)
+  );
 
   // Payment Gateway Configuration States
   const [payMpPublicKeyTest, setPayMpPublicKeyTest] = useState("");
@@ -1198,7 +1265,7 @@ export default function Dashboard() {
     }
   }, [currentCompanyId, brokersList, orderBrokerEmail]);
 
-    // Trigger loading superAdmins, brokers and consolidated earnings
+  // Load superAdmins, brokers, companies, sucursales and consolidated earnings once on page load / F5
   useEffect(() => {
     if (isSuperAdmin) {
       fetchSuperAdmins();
@@ -1210,48 +1277,8 @@ export default function Dashboard() {
       fetchBrokers();
       fetchSaCompanies();
       fetchSaEarningsData();
-
-      const brokerInterval = setInterval(() => {
-        fetchSaEarningsData();
-      }, 7000);
-
-      return () => clearInterval(brokerInterval);
     }
-  }, [activeTab, isSuperAdmin, isBroker]);
-
-  // Real-time subscription & live polling for Broker orders ("Historial de pedidos" en vivo)
-  useEffect(() => {
-    if (!isBroker) return;
-
-    const channel = supabase
-      .channel("broker-live-orders-sync")
-      .on(
-        "postgres_changes",
-        { event: "*", schema: "public", table: "ordenes" },
-        () => {
-          fetchSaEarningsData();
-        }
-      )
-      .on(
-        "postgres_changes",
-        { event: "*", schema: "public", table: "deliveries" },
-        () => {
-          fetchSaEarningsData();
-        }
-      )
-      .subscribe();
-
-    const intervalId = setInterval(() => {
-      if (activeTab === "broker-order-history" || activeTab === "broker-tariffs") {
-        fetchSaEarningsData();
-      }
-    }, 12000);
-
-    return () => {
-      clearInterval(intervalId);
-      supabase.removeChannel(channel);
-    };
-  }, [isBroker, activeTab]);
+  }, [isSuperAdmin, isBroker]);
 
   // Sync currentCompanyId to staff registration company select
   useEffect(() => {
@@ -1474,8 +1501,12 @@ export default function Dashboard() {
 
   // Redirect non-admins if they try to access restricted tabs
   useEffect(() => {
-    const isRepartidor = !isAdmin || userRole === "Repartidor";
+    const normalizedRole = (userRole || "").trim().toLowerCase();
+    const isClientMemberRole = ["dueño", "dueno", "personal", "usuario", "punto de venta"].includes(normalizedRole);
+    const isRepartidor = normalizedRole === "repartidor" || normalizedRole === "conductor" || (!isAdmin && !isClientMemberRole);
+    const isPersonal = normalizedRole === "personal";
     const restrictedTabs = ["orders", "drivers", "personnel", "products", "branches", "payment-config", "create-company", "super-admins"];
+    const personalRestrictedTabs = ["drivers", "personnel", "branches", "web-customization", "payment-config", "create-company", "super-admins"];
     if (isSuperAdmin && (activeTab === "overview" || !["admin-earnings", "admin-orders", "broker-earnings", "driver-earnings", "network-map", "create-company", "broker-client-customization", "corporate-mail", "create-broker", "super-admins"].includes(activeTab))) {
       setActiveTab("admin-earnings");
     }
@@ -1485,14 +1516,17 @@ export default function Dashboard() {
     if (!isSuperAdmin && !isBroker && !isRepartidor && activeTab === "overview") {
       setActiveTab("orders");
     }
+    if (isPersonal && personalRestrictedTabs.includes(activeTab)) {
+      setActiveTab("orders");
+    }
     if (isRepartidor && restrictedTabs.includes(activeTab)) {
       setActiveTab("overview");
     }
     // Redirect non-superadmins if they try to access superadmin restricted tabs
     if (!isSuperAdmin && ["super-admins", "create-company", "create-broker", "network-map", "corporate-mail", "admin-earnings", "admin-orders", "broker-earnings", "driver-earnings"].includes(activeTab)) {
-      setActiveTab("overview");
+      setActiveTab(isBroker ? "broker-my-earnings" : !isRepartidor ? "orders" : "overview");
     }
-  }, [activeTab, isAdmin, userRole, isSuperAdmin]);
+  }, [activeTab, isAdmin, userRole, isSuperAdmin, isBroker]);
 
   useEffect(() => {
     setTimeout(() => {
@@ -1875,6 +1909,9 @@ export default function Dashboard() {
       (dbDeliveries || []).forEach((d: any) => {
         const dId = String(d.id || "");
         if (dId) {
+          const parsedCreatedAt = d.created_at && !isNaN(new Date(d.created_at).getTime())
+            ? d.created_at
+            : (d.created_time && !isNaN(new Date(d.created_time).getTime()) ? d.created_time : null);
           deliveriesMap.set(dId, {
             ...d,
             id: dId,
@@ -1885,8 +1922,8 @@ export default function Dashboard() {
             driver_id: d.driver_id || d.id_repartidor || null,
             monto_envio: Number(d.monto_envio || 50),
             comision: Number(d.comision || (Number(d.monto_envio || 50) * 0.20)),
-            created_time: d.created_time || (d.created_at ? new Date(d.created_at).toLocaleTimeString() : "12:00 PM"),
-            created_at: d.created_at || d.created_time || new Date().toISOString(),
+            created_time: d.created_time || (parsedCreatedAt ? new Date(parsedCreatedAt).toLocaleTimeString() : "12:00 PM"),
+            created_at: parsedCreatedAt,
             idEmpresa: d.idEmpresa || d.id_empresa
           });
         }
@@ -1903,7 +1940,12 @@ export default function Dashboard() {
                              (o.estado === "en_camino" || o.estado === "asignada") ? "transit" :
                              (o.estado === "cancelada" || o.estado === "cancelado") ? "cancelled" : "pending";
 
-        if (!existingKey) {
+        if (existingKey) {
+          const existingDel = deliveriesMap.get(existingKey);
+          if (existingDel && !existingDel.created_at && o.created_at) {
+            existingDel.created_at = o.created_at;
+          }
+        } else {
           deliveriesMap.set(o.id, {
             id: o.id,
             order_id: o.id,
@@ -2067,6 +2109,89 @@ export default function Dashboard() {
     setBrokerPosStaffModalOpen(true);
   };
 
+  // Register a user in Supabase Auth without altering the current session, or recover its real auth.users ID if already registered
+  const resolveOrSignupSupabaseAuthUser = async (
+    email: string,
+    password: string,
+    metadata: Record<string, any>
+  ): Promise<string> => {
+    const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL || "";
+    const supabaseAnonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || "";
+
+    const response = await fetch(`${supabaseUrl}/auth/v1/signup`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        apikey: supabaseAnonKey
+      },
+      body: JSON.stringify({
+        email,
+        password,
+        data: metadata
+      })
+    });
+
+    const resData = await response.json().catch(() => ({}));
+    const rawErrMsg =
+      resData.msg ||
+      resData.message ||
+      resData.error?.message ||
+      resData.error_description ||
+      resData.error ||
+      "";
+    const isAlreadyRegisteredErr = String(rawErrMsg).toLowerCase().includes("already registered");
+    const identitiesArr = resData?.identities ?? resData?.user?.identities;
+    const isObfuscatedExistingUser =
+      response.ok && Array.isArray(identitiesArr) && identitiesArr.length === 0;
+
+    if (response.ok && !resData.error && !isObfuscatedExistingUser) {
+      const createdId = resData.user?.id || resData.id;
+      if (createdId) return String(createdId);
+    }
+
+    if (isAlreadyRegisteredErr || isObfuscatedExistingUser) {
+      // 1) Look up in public.users first
+      const { data: existingUsr } = await supabase
+        .from("users")
+        .select("IDUser")
+        .eq("mail", email)
+        .maybeSingle();
+      if (existingUsr?.IDUser) {
+        return String(existingUsr.IDUser);
+      }
+
+      // 2) Recover real auth.users.id via raw password token grant (without touching current session)
+      const tokenRes = await fetch(`${supabaseUrl}/auth/v1/token?grant_type=password`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          apikey: supabaseAnonKey
+        },
+        body: JSON.stringify({ email, password })
+      });
+      const tokenData = await tokenRes.json().catch(() => ({}));
+      if (tokenRes.ok && tokenData?.user?.id) {
+        return String(tokenData.user.id);
+      }
+
+      const tokenErr = String(
+        tokenData?.error_description || tokenData?.msg || tokenData?.message || ""
+      ).toLowerCase();
+      if (tokenErr.includes("email not confirmed")) {
+        throw new Error(
+          `El correo ${email} ya existe pero está pendiente de confirmación.`
+        );
+      }
+      throw new Error(
+        `El correo ${email} ya se encuentra registrado. Ingresa su contraseña original para vincularlo o usa otro correo.`
+      );
+    }
+
+    throw new Error(
+      String(rawErrMsg || "No se pudo registrar el usuario en la plataforma.")
+    );
+  };
+
   const handleBrokerCreatePosStaff = async (e: React.FormEvent) => {
     e.preventDefault();
     const cleanEmail = brokerPosStaffEmail.trim().toLowerCase();
@@ -2079,7 +2204,7 @@ export default function Dashboard() {
     }
 
     if (cleanPassword.length < 6) {
-      setBrokerPosStaffError("La contraseña debe tener al menos 6 caracteres para Supabase Auth.");
+      setBrokerPosStaffError("La contraseña debe tener al menos 6 caracteres.");
       return;
     }
 
@@ -2103,55 +2228,11 @@ export default function Dashboard() {
     setBrokerPosStaffSuccess("");
 
     try {
-      const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL || "";
-      const supabaseAnonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || "";
-
-      let finalUserId: string = crypto.randomUUID();
-
-      // 1. Register authentic account in Supabase Auth via raw HTTP request (preserving Broker session)
-      const response = await fetch(`${supabaseUrl}/auth/v1/signup`, {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          apikey: supabaseAnonKey
-        },
-        body: JSON.stringify({
-          email: cleanEmail,
-          password: cleanPassword,
-          data: {
-            name: cleanName,
-            role: brokerPosStaffRole,
-            IDEmpresa: companyId
-          }
-        })
+      const finalUserId = await resolveOrSignupSupabaseAuthUser(cleanEmail, cleanPassword, {
+        name: cleanName,
+        role: brokerPosStaffRole,
+        IDEmpresa: companyId
       });
-
-      const resData = await response.json().catch(() => ({}));
-
-      if (!response.ok || resData.error) {
-        const errMsg =
-          resData.msg ||
-          resData.message ||
-          resData.error?.message ||
-          resData.error_description ||
-          resData.error ||
-          "";
-        if (String(errMsg).toLowerCase().includes("already registered")) {
-          // Look up existing user in public.users if already registered in Auth
-          const { data: existingUsr } = await supabase
-            .from("users")
-            .select("IDUser")
-            .eq("mail", cleanEmail)
-            .maybeSingle();
-          if (existingUsr?.IDUser) {
-            finalUserId = existingUsr.IDUser;
-          }
-        } else if (errMsg) {
-          console.warn("Supabase Auth signup note:", errMsg);
-        }
-      } else {
-        finalUserId = resData.id || resData.user?.id || finalUserId;
-      }
 
       // 2. Upsert into public.users table with minimal requirements, ready for POS
       const newUserProfile: any = {
@@ -2161,9 +2242,7 @@ export default function Dashboard() {
         isAdmin: true,
         superAdmin: false,
         Rol: brokerPosStaffRole,
-        phone: null,
         IDEmpresa: companyId,
-        foto: null,
         Sucursales: companyBranchIds
       };
 
@@ -2190,7 +2269,7 @@ export default function Dashboard() {
 
       await fetchBrokerPosStaff();
       setBrokerPosStaffSuccess(
-        `Cuenta creada en Supabase para ${cleanEmail}. Ya puede iniciar sesión y gestionar el Punto de Venta de ${companyName}.`
+        `Cuenta creada para ${cleanEmail}. Ya puede iniciar sesión y gestionar el Punto de Venta de ${companyName}.`
       );
       setBrokerPosStaffName("");
       setBrokerPosStaffEmail("");
@@ -2199,6 +2278,122 @@ export default function Dashboard() {
       setBrokerPosStaffError("Error al crear la cuenta: " + (err.message || err));
     } finally {
       setBrokerPosStaffLoading(false);
+    }
+  };
+
+  const isCompanyBasicUser = (u: any, compId: string) => {
+    const uEmp = String(u.IDEmpresa || u.idEmpresa || "").trim().toLowerCase();
+    if (!uEmp || uEmp !== String(compId || "").trim().toLowerCase()) return false;
+    if (
+      u.superAdmin === true ||
+      u.isAdmin === true ||
+      u.isAdmin === "true" ||
+      u.isAdmin === 1 ||
+      u.isAdmin === "1"
+    ) {
+      return false;
+    }
+    const uRol = String(u.Rol || "").trim().toLowerCase();
+    if (
+      uRol.includes("broker") ||
+      uRol.includes("admin") ||
+      uRol.includes("repartidor") ||
+      uRol.includes("conductor")
+    ) {
+      return false;
+    }
+    return true;
+  };
+
+  const handleOpenCompanyUsersModal = (comp: any) => {
+    setBrokerBasicUserError("");
+    setBrokerBasicUserSuccess("");
+    setBrokerBasicUserName("");
+    setBrokerBasicUserEmail("");
+    setBrokerBasicUserPassword("");
+    setBrokerBasicUserRole("Personal");
+    setShowBrokerBasicUserPassword(false);
+    setBrokerCompanyUsersModalComp(comp);
+  };
+
+  const handleCreateCompanyBasicUser = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!brokerCompanyUsersModalComp) return;
+
+    const cleanEmail = brokerBasicUserEmail.trim().toLowerCase();
+    const cleanPassword = brokerBasicUserPassword.trim();
+    const companyId = String(brokerCompanyUsersModalComp.idEmpresa || "").trim();
+    const companyName =
+      brokerCompanyUsersModalComp.NombreEmpresa ||
+      brokerCompanyUsersModalComp.Nombre_Empresa ||
+      "Negocio";
+
+    if (!companyId || !cleanEmail || !cleanPassword) {
+      setBrokerBasicUserError("Ingresa correo electrónico y contraseña.");
+      return;
+    }
+
+    if (cleanPassword.length < 6) {
+      setBrokerBasicUserError("La contraseña debe tener al menos 6 caracteres.");
+      return;
+    }
+
+    const cleanName = brokerBasicUserName.trim() || cleanEmail.split("@")[0];
+
+    setBrokerBasicUserLoading(true);
+    setBrokerBasicUserError("");
+    setBrokerBasicUserSuccess("");
+
+    try {
+      const finalUserId = await resolveOrSignupSupabaseAuthUser(cleanEmail, cleanPassword, {
+        name: cleanName,
+        role: brokerBasicUserRole,
+        IDEmpresa: companyId
+      });
+
+      // 2. Upsert into public.users with minimal permissions (only user, not admin/broker/driver)
+      const newUserProfile: any = {
+        IDUser: finalUserId,
+        name: cleanName,
+        mail: cleanEmail,
+        isAdmin: false,
+        superAdmin: false,
+        Rol: brokerBasicUserRole,
+        IDEmpresa: companyId
+      };
+
+      const { error: dbErr } = await supabase
+        .from("users")
+        .upsert(newUserProfile, { onConflict: "IDUser" });
+
+      if (dbErr) {
+        throw new Error(dbErr.message);
+      }
+
+      try {
+        const localUsers = JSON.parse(localStorage.getItem("reparto_local_users") || "[]");
+        const filtered = localUsers.filter(
+          (u: any) => String(u.mail || "").toLowerCase() !== cleanEmail
+        );
+        filtered.push({
+          ...newUserProfile,
+          password: cleanPassword
+        });
+        localStorage.setItem("reparto_local_users", JSON.stringify(filtered));
+      } catch {}
+
+      await fetchBrokerPosStaff();
+      setBrokerBasicUserSuccess(
+        `Usuario ${cleanEmail} (${brokerBasicUserRole}) creado y activado para ${companyName}.`
+      );
+      setBrokerBasicUserName("");
+      setBrokerBasicUserEmail("");
+      setBrokerBasicUserPassword("");
+      setBrokerBasicUserRole("Personal");
+    } catch (err: any) {
+      setBrokerBasicUserError("Error al crear el usuario: " + (err.message || err));
+    } finally {
+      setBrokerBasicUserLoading(false);
     }
   };
 
@@ -2285,7 +2480,7 @@ export default function Dashboard() {
           lng: del.lng || -100.3161,
           driver_id: driverId,
           items: del.items || "",
-          created_time: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
+          created_time: new Date().toISOString(),
           delivered_time: null,
           idEmpresa: del.idEmpresa,
           order_id: targetOrderId || del.id
@@ -2359,6 +2554,20 @@ export default function Dashboard() {
       }
     }
     return [];
+  }
+
+  function resolveBrokerCompanyInfo(compId: string) {
+    const cleanId = String(compId || "").trim();
+    const normalizedId = cleanId.toLowerCase();
+    const found = superAdminCompanies.find(
+      c => String(c.idEmpresa || "").trim().toLowerCase() === normalizedId
+    );
+    const resolvedName = found?.NombreEmpresa || found?.Nombre_Empresa || "";
+    return {
+      id: cleanId,
+      name: resolvedName || cleanId,
+      hasName: Boolean(resolvedName)
+    };
   }
 
   async function fetchBrokers() {
@@ -2555,7 +2764,14 @@ export default function Dashboard() {
         phone: orderPhone,
         total: finalOrderTotal,
         idSucursal: orderBranchId,
-        products: orderSelectedProducts,
+        products: orderSelectedProducts.map(({ id, name, quantity, price, removedIngredients, addedExtras }) => ({
+          id,
+          name,
+          quantity,
+          price,
+          ...(removedIngredients && removedIngredients.length > 0 ? { removedIngredients } : {}),
+          ...(addedExtras && addedExtras.length > 0 ? { addedExtras } : {})
+        })),
         tipoEntrega: orderTipoEntrega,
         metodoPago: orderMetodoPago,
         repartidorId: isDelivery && orderRepartidorId ? orderRepartidorId : null,
@@ -2603,7 +2819,19 @@ export default function Dashboard() {
       lat,
       lng,
       driverId: order.repartidorId || null,
-      items: order.products.map(p => `${p.quantity}x ${p.name}`).join(', '),
+      items: order.products
+        .map((p) => {
+          const mods: string[] = [];
+          if (p.removedIngredients && p.removedIngredients.length > 0) {
+            mods.push(...p.removedIngredients.map((r) => `Sin ${r}`));
+          }
+          if (p.addedExtras && p.addedExtras.length > 0) {
+            mods.push(...p.addedExtras.map((ex) => `+ Extra ${ex.name}`));
+          }
+          const modSuffix = mods.length > 0 ? ` (${mods.join(", ")})` : "";
+          return `${p.quantity}x ${p.name}${modSuffix}`;
+        })
+        .join(", "),
       orderId: order.id
     });
 
@@ -2645,11 +2873,22 @@ export default function Dashboard() {
     setNewStaffVehiclePhotoPreviews((prev) => prev.filter((_, idx) => idx !== index));
   };
 
-  // Add personnel form handler
+  // Add personnel form handler (aligned with flat public.users protocol: Personal / Dueño)
   const handleCreateStaff = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!newStaffName.trim() || !newStaffEmail.trim() || !newStaffPassword.trim() || !newStaffCompanyId) {
+    const targetCompanyId = (newStaffCompanyId || currentCompanyId || "").trim();
+    const cleanName = newStaffName.trim();
+    const cleanEmail = newStaffEmail.trim().toLowerCase();
+    const cleanPassword = newStaffPassword.trim();
+    const assignedRole = newStaffRole === "Dueño" ? "Dueño" : "Personal";
+
+    if (!cleanName || !cleanEmail || !cleanPassword || !targetCompanyId) {
       setStaffError("Por favor, llena los campos obligatorios (*).");
+      return;
+    }
+
+    if (cleanPassword.length < 6) {
+      setStaffError("La contraseña debe tener al menos 6 caracteres.");
       return;
     }
 
@@ -2658,7 +2897,7 @@ export default function Dashboard() {
     setStaffMessage("");
 
     // Upload photo to Supabase general bucket if provided
-    let finalPhotoUrl = "https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?w=120&auto=format&fit=crop"; // Default placeholder
+    let finalPhotoUrl = "";
     if (newStaffPhotoFile) {
       try {
         /* eslint-disable-next-line react-hooks/purity */
@@ -2675,9 +2914,8 @@ export default function Dashboard() {
             .from("general")
             .getPublicUrl(fileName);
           finalPhotoUrl = urlData.publicUrl;
-        } else {
-          console.warn("Storage avatar upload failed, using local fallback preview:", uploadErr);
-          if (newStaffPhoto) finalPhotoUrl = newStaffPhoto;
+        } else if (newStaffPhoto) {
+          finalPhotoUrl = newStaffPhoto;
         }
       } catch (err) {
         console.warn("Supabase storage error while uploading avatar:", err);
@@ -2687,205 +2925,91 @@ export default function Dashboard() {
       finalPhotoUrl = newStaffPhoto;
     }
 
-    // Upload vehicle photos if Repartidor
-    const uploadedVehicleUrls: string[] = [];
-    if (newStaffRole === "Repartidor" && newStaffVehiclePhotoFiles.length > 0) {
-      setStaffUploadingVehiclePhotos(true);
-      for (const file of newStaffVehiclePhotoFiles) {
-        try {
-          const fileName = `vehiculos/${Date.now()}_${file.name.replace(/[^a-zA-Z0-9.]/g, "_")}`;
-          const { data: uploadData, error: uploadErr } = await supabase.storage
-            .from("general")
-            .upload(fileName, file, {
-              cacheControl: "3600",
-              upsert: false
-            });
-
-          if (!uploadErr && uploadData) {
-            const { data: urlData } = supabase.storage
-              .from("general")
-              .getPublicUrl(fileName);
-            uploadedVehicleUrls.push(urlData.publicUrl);
-          }
-        } catch (err) {
-          console.error("Error uploading vehicle photo:", err);
-        }
-      }
-      setStaffUploadingVehiclePhotos(false);
-    }
-
-    const userId = crypto.randomUUID();
-
-    // 1. Attempt to register in Supabase Auth using a raw HTTP fetch request to avoid library-level session synchronization
     try {
-      const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL || "";
-      const supabaseAnonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || "";
-      
-      const response = await fetch(`${supabaseUrl}/auth/v1/signup`, {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          "apikey": supabaseAnonKey
-        },
-        body: JSON.stringify({
-          email: newStaffEmail.trim().toLowerCase(),
-          password: newStaffPassword
-        })
+      const finalUserId = await resolveOrSignupSupabaseAuthUser(cleanEmail, cleanPassword, {
+        name: cleanName,
+        role: assignedRole,
+        IDEmpresa: targetCompanyId
       });
 
-      const resData = await response.json();
+      const coreUserProfile: any = {
+        IDUser: finalUserId,
+        name: cleanName,
+        mail: cleanEmail,
+        isAdmin: false,
+        superAdmin: false,
+        Rol: assignedRole,
+        IDEmpresa: targetCompanyId
+      };
 
-      if (!response.ok || resData.error) {
-        const errorMsg = resData.msg || resData.message || resData.error?.message || resData.error_description || resData.error || "Unknown error";
-        console.warn("Supabase Auth sign up failed, registering locally/public only:", errorMsg);
-      } else {
-        const finalUserId = resData.id || resData.user?.id;
-        if (finalUserId) {
-          const cleanedPhone = newStaffPhone.trim().replace(/\D/g, "");
-          const phoneVal = cleanedPhone ? Number(cleanedPhone) : null;
+      const extendedUserProfile: any = {
+        ...coreUserProfile,
+        ...(finalPhotoUrl ? { foto: finalPhotoUrl } : {}),
+        ...(newStaffBranches.length > 0 ? { Sucursales: newStaffBranches } : {})
+      };
 
-          const newUserProfile = {
-            IDUser: finalUserId,
-            name: newStaffName.trim(),
-            mail: newStaffEmail.trim().toLowerCase(),
-            isAdmin: newStaffRole === "Repartidor" ? false : true,
-            superAdmin: false,
-            Rol: newStaffRole,
-            phone: phoneVal,
-            IDEmpresa: newStaffCompanyId,
-            foto: finalPhotoUrl,
-            Sucursales: newStaffBranches,
-            TipoVehiculo: newStaffRole === "Repartidor" ? newStaffVehicle : null,
-            ModeloVehiculo: newStaffRole === "Repartidor" ? newStaffVehicleModel : null,
-            Placas: newStaffRole === "Repartidor" ? newStaffVehiclePlates : null,
-            FotosDelVehiculo: newStaffRole === "Repartidor" ? uploadedVehicleUrls : []
-          };
+      let dbErrMessage = "";
+      const { error: extDbErr } = await supabase
+        .from("users")
+        .upsert(extendedUserProfile, { onConflict: "IDUser" });
 
-          const { error: dbErr } = await supabase.from("users").upsert(newUserProfile, { onConflict: "IDUser" });
-          if (dbErr) {
-            console.warn("Auth registered user but users profile table upsert failed:", dbErr.message);
-          }
-          
-          // Add to local state
-          addPersonnel({
-            id: finalUserId,
-            name: newStaffName.trim(),
-            email: newStaffEmail.trim().toLowerCase(),
-            role: newStaffRole,
-            status: "active",
-            shift: newStaffShift,
-            phone: phoneVal,
-            foto: finalPhotoUrl,
-            sucursales: newStaffBranches,
-            vehicle: newStaffRole === "Repartidor" ? newStaffVehicle : undefined,
-            modelo: newStaffRole === "Repartidor" ? newStaffVehicleModel : undefined,
-            placas: newStaffRole === "Repartidor" ? newStaffVehiclePlates : undefined,
-            fotosVehiculo: newStaffRole === "Repartidor" ? uploadedVehicleUrls : []
-          });
-
-          // Save locally for login checks
-          try {
-            const localUsers = JSON.parse(localStorage.getItem("reparto_local_users") || "[]");
-            localUsers.push({
-              ...newUserProfile,
-              password: newStaffPassword.trim()
-            });
-            localStorage.setItem("reparto_local_users", JSON.stringify(localUsers));
-          } catch (err) {
-            console.error("Local storage error:", err);
-          }
-
-          const compObj = superAdminCompanies.find(c => c.idEmpresa === newStaffCompanyId);
-          const companyName = compObj ? (compObj.Nombre_Empresa || compObj.NombreEmpresa) : undefined;
-
-          sendWelcomeEmail({
-            name: newStaffName.trim(),
-            email: newStaffEmail.trim().toLowerCase(),
-            role: newStaffRole,
-            password: newStaffPassword.trim(),
-            companyName: companyName,
-            shift: newStaffShift,
-            phone: newStaffPhone.trim() || undefined
-          });
-
-          setStaffMessage("Operador registrado y guardado con éxito.");
-          resetStaffForm();
-          setStaffIsLoading(false);
-          return;
+      if (extDbErr) {
+        const { error: coreDbErr } = await supabase
+          .from("users")
+          .upsert(coreUserProfile, { onConflict: "IDUser" });
+        if (coreDbErr) {
+          dbErrMessage = coreDbErr.message;
         }
       }
-    } catch (err) {
-      console.warn("Database registration failed or offline, falling back to local only registration:", err);
-    }
 
-    // 2. Offline / Fallback registration
-    const cleanedPhone = newStaffPhone.trim().replace(/\D/g, "");
-    const phoneVal = cleanedPhone ? Number(cleanedPhone) : null;
-    const localUserObj = {
-      IDUser: userId,
-      name: newStaffName.trim(),
-      mail: newStaffEmail.trim().toLowerCase(),
-      isAdmin: newStaffRole === "Repartidor" ? false : true,
-      superAdmin: false,
-      Rol: newStaffRole,
-      phone: phoneVal,
-      IDEmpresa: newStaffCompanyId,
-      foto: finalPhotoUrl,
-      Sucursales: newStaffBranches,
-      TipoVehiculo: newStaffRole === "Repartidor" ? newStaffVehicle : null,
-      ModeloVehiculo: newStaffRole === "Repartidor" ? newStaffVehicleModel : null,
-      Placas: newStaffRole === "Repartidor" ? newStaffVehiclePlates : null,
-      FotosDelVehiculo: newStaffRole === "Repartidor" ? uploadedVehicleUrls : []
-    };
-
-    try {
-      const localUsers = JSON.parse(localStorage.getItem("reparto_local_users") || "[]");
-      if (localUsers.some((u: { mail: string }) => u.mail.toLowerCase() === localUserObj.mail.toLowerCase())) {
-        setStaffError("Este correo electrónico ya está registrado localmente.");
-        setStaffIsLoading(false);
-        return;
+      if (dbErrMessage) {
+        throw new Error(dbErrMessage);
       }
-      localUsers.push({
-        ...localUserObj,
-        password: newStaffPassword.trim()
+
+      addPersonnel({
+        id: finalUserId,
+        name: cleanName,
+        email: cleanEmail,
+        role: assignedRole,
+        status: "active",
+        shift: newStaffShift,
+        foto: finalPhotoUrl || undefined,
+        sucursales: newStaffBranches
       });
-      localStorage.setItem("reparto_local_users", JSON.stringify(localUsers));
-    } catch (err) {
-      console.error("Local storage error:", err);
+
+      try {
+        const localUsers = JSON.parse(localStorage.getItem("reparto_local_users") || "[]");
+        const filtered = localUsers.filter(
+          (u: any) => String(u.mail || "").toLowerCase() !== cleanEmail
+        );
+        filtered.push({
+          ...coreUserProfile,
+          password: cleanPassword
+        });
+        localStorage.setItem("reparto_local_users", JSON.stringify(filtered));
+      } catch (err) {
+        console.error("Local storage error:", err);
+      }
+
+      const compObj = superAdminCompanies.find(c => c.idEmpresa === targetCompanyId);
+      const companyName = compObj ? (compObj.Nombre_Empresa || compObj.NombreEmpresa) : undefined;
+
+      sendWelcomeEmail({
+        name: cleanName,
+        email: cleanEmail,
+        role: assignedRole,
+        password: cleanPassword,
+        companyName,
+        shift: newStaffShift
+      });
+
+      setStaffMessage(`Usuario ${cleanEmail} (${assignedRole}) registrado y autenticado con éxito.`);
+      resetStaffForm();
+    } catch (err: any) {
+      setStaffError("Error al registrar el usuario: " + (err.message || err));
+    } finally {
+      setStaffIsLoading(false);
     }
-
-    addPersonnel({
-      id: userId,
-      name: newStaffName.trim(),
-      email: newStaffEmail.trim().toLowerCase(),
-      role: newStaffRole,
-      status: "active",
-      shift: newStaffShift,
-      phone: phoneVal,
-      foto: finalPhotoUrl,
-      sucursales: newStaffBranches,
-      vehicle: newStaffRole === "Repartidor" ? newStaffVehicle : undefined,
-      modelo: newStaffRole === "Repartidor" ? newStaffVehicleModel : undefined,
-      placas: newStaffRole === "Repartidor" ? newStaffVehiclePlates : undefined,
-      fotosVehiculo: newStaffRole === "Repartidor" ? uploadedVehicleUrls : []
-    });
-
-    const compObj = superAdminCompanies.find(c => c.idEmpresa === newStaffCompanyId);
-    const companyName = compObj ? (compObj.Nombre_Empresa || compObj.NombreEmpresa) : undefined;
-
-    sendWelcomeEmail({
-      name: newStaffName.trim(),
-      email: newStaffEmail.trim().toLowerCase(),
-      role: newStaffRole,
-      password: newStaffPassword.trim(),
-      companyName: companyName,
-      shift: newStaffShift,
-      phone: newStaffPhone.trim() || undefined
-    });
-
-    setStaffMessage("Operador registrado con éxito en modo local.");
-    resetStaffForm();
-    setStaffIsLoading(false);
   };
 
   const resetStaffForm = () => {
@@ -2895,7 +3019,7 @@ export default function Dashboard() {
     setNewStaffPhone("");
     setNewStaffPhoto("");
     setNewStaffPhotoFile(null);
-    setNewStaffRole("Dispatcher");
+    setNewStaffRole("Personal");
     setNewStaffShift("Matutino");
     setNewStaffBranches([]);
     setNewStaffVehicle("Motocicleta");
@@ -3272,7 +3396,8 @@ export default function Dashboard() {
       description: newProductDesc,
       category: newProductCategory,
       idSucursales: newProductBranches,
-      fotos: uploadedUrls
+      fotos: uploadedUrls,
+      ingredientes: newProductIngredients
     };
 
     if (editingProduct) {
@@ -3292,6 +3417,10 @@ export default function Dashboard() {
     setNewProductBranches(branches.map(b => b.id));
     setNewProductPhotoFiles([]);
     setNewProductPhotoPreviews([]);
+    setNewProductIngredients([]);
+    setIngInputName("");
+    setIngInputPrice("");
+    setIngInputIncluded(true);
     setProductUploadingPhotos(false);
   };
 
@@ -3304,6 +3433,10 @@ export default function Dashboard() {
     setNewProductBranches(product.idSucursales || []);
     setNewProductPhotoFiles([]);
     setNewProductPhotoPreviews(product.fotos || []);
+    setNewProductIngredients(Array.isArray(product.ingredientes) ? product.ingredientes : []);
+    setIngInputName("");
+    setIngInputPrice("");
+    setIngInputIncluded(true);
   };
 
   const handleCancelProductEdit = () => {
@@ -3315,6 +3448,102 @@ export default function Dashboard() {
     setNewProductBranches(branches.map(b => b.id));
     setNewProductPhotoFiles([]);
     setNewProductPhotoPreviews([]);
+    setNewProductIngredients([]);
+    setIngInputName("");
+    setIngInputPrice("");
+    setIngInputIncluded(true);
+  };
+
+  const handleAddIngredientToProductForm = () => {
+    const cleanName = ingInputName.trim();
+    if (!cleanName) return;
+    const extraPriceNum = Math.max(0, Number(ingInputPrice) || 0);
+    const newIng: ProductIngredient = {
+      id: `ing-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      name: cleanName,
+      extraPrice: extraPriceNum,
+      includedByDefault: ingInputIncluded
+    };
+    setNewProductIngredients((prev) => [...prev, newIng]);
+    setIngInputName("");
+    setIngInputPrice("");
+  };
+
+  const buildCartKey = (
+    productId: string,
+    removed: string[] = [],
+    extras: { name: string; price: number }[] = []
+  ) => {
+    const rKey = [...removed].sort().join("|");
+    const eKey = extras
+      .map((ex) => `${ex.name}:${ex.price}`)
+      .sort()
+      .join("|");
+    return `${productId}__R[${rKey}]__E[${eKey}]`;
+  };
+
+  const openPosIngredientModal = (product: Product, editIdx: number | null = null) => {
+    setPosIngredientModalProduct(product);
+    setPosEditingCartIdx(editIdx);
+    setPosCustomExtraName("");
+    setPosCustomExtraPrice("");
+    if (editIdx !== null && orderSelectedProducts[editIdx]) {
+      const existing = orderSelectedProducts[editIdx];
+      setPosModalRemoved(existing.removedIngredients || []);
+      setPosModalExtras(existing.addedExtras || []);
+    } else {
+      setPosModalRemoved([]);
+      setPosModalExtras([]);
+    }
+  };
+
+  const handleConfirmPosIngredients = () => {
+    if (!posIngredientModalProduct) return;
+    const extrasTotal = posModalExtras.reduce((acc, ex) => acc + (Number(ex.price) || 0), 0);
+    const unitPrice = Number((posIngredientModalProduct.price + extrasTotal).toFixed(2));
+    const cartKey = buildCartKey(posIngredientModalProduct.id, posModalRemoved, posModalExtras);
+
+    setOrderSelectedProducts((prev) => {
+      if (posEditingCartIdx !== null && prev[posEditingCartIdx]) {
+        const current = prev[posEditingCartIdx];
+        return prev.map((item, idx) =>
+          idx === posEditingCartIdx
+            ? {
+                ...current,
+                cartKey,
+                price: unitPrice,
+                removedIngredients: [...posModalRemoved],
+                addedExtras: [...posModalExtras]
+              }
+            : item
+        );
+      }
+
+      const existingIdx = prev.findIndex(
+        (item) => (item.cartKey || buildCartKey(item.id, item.removedIngredients, item.addedExtras)) === cartKey
+      );
+      if (existingIdx >= 0) {
+        return prev.map((item, idx) =>
+          idx === existingIdx ? { ...item, quantity: item.quantity + 1 } : item
+        );
+      }
+
+      return [
+        ...prev,
+        {
+          id: posIngredientModalProduct.id,
+          cartKey,
+          name: posIngredientModalProduct.name,
+          quantity: 1,
+          price: unitPrice,
+          removedIngredients: [...posModalRemoved],
+          addedExtras: [...posModalExtras]
+        }
+      ];
+    });
+
+    setPosIngredientModalProduct(null);
+    setPosEditingCartIdx(null);
   };
 
   // Add branch phone inputs manipulation
@@ -3525,7 +3754,7 @@ export default function Dashboard() {
   const handleSaveSettings = (e: React.FormEvent) => {
     e.preventDefault();
     setMapboxToken(localMapboxToken);
-    alert("Configuración de Mapbox guardada correctamente.");
+    alert("Configuración del mapa guardada correctamente.");
   };
 
 
@@ -3609,6 +3838,20 @@ export default function Dashboard() {
     setNewCompModalidad("mensual");
     setNewCompMontoMensual("1500");
     setNewCompPorcentajeEntrega("10");
+    setAdminAddSucursalEnabled(false);
+    setAdminSucursalNombre("");
+    setAdminSucursalTelefono("");
+    setAdminSucursalDireccion("");
+    setAdminSucursalLatitud("");
+    setAdminSucursalLongitud("");
+    setAdminSucursalLinkGoogleMaps("");
+    setAdminSucursalPhotoFiles([]);
+    setAdminSucursalPhotoPreviews([]);
+    setAdminSucursalTarifas([{ min_km: 0, max_km: 5, precio: 40 }]);
+    setAdminSucursalKmExtraEnabled(false);
+    setAdminSucursalKmExtraPrecio(10);
+    setAdminSucursalShowRawJson(false);
+    setAdminSucursalRawJsonText(JSON.stringify([{ min_km: 0, max_km: 5, precio: 40 }], null, 2));
     setCompIsLoading(false);
   };
 
@@ -3616,6 +3859,20 @@ export default function Dashboard() {
     setEditingCompany(comp);
     setCompError("");
     setCompMessage("");
+    setAdminAddSucursalEnabled(false);
+    setAdminSucursalNombre("");
+    setAdminSucursalTelefono("");
+    setAdminSucursalDireccion("");
+    setAdminSucursalLatitud("");
+    setAdminSucursalLongitud("");
+    setAdminSucursalLinkGoogleMaps("");
+    setAdminSucursalPhotoFiles([]);
+    setAdminSucursalPhotoPreviews([]);
+    setAdminSucursalTarifas([{ min_km: 0, max_km: 5, precio: 40 }]);
+    setAdminSucursalKmExtraEnabled(false);
+    setAdminSucursalKmExtraPrecio(10);
+    setAdminSucursalShowRawJson(false);
+    setAdminSucursalRawJsonText(JSON.stringify([{ min_km: 0, max_km: 5, precio: 40 }], null, 2));
     setNewCompName(comp.NombreEmpresa || comp.Nombre_Empresa || "");
     setNewCompOwner(comp.PropietarioEmpresa || comp.PropietarioEmpres || comp.PropietarioEmpresaNombre || "");
     setNewCompEmail(comp.mailEmpresa || "");
@@ -3668,11 +3925,11 @@ export default function Dashboard() {
     if (!confirm1) return;
 
     // Warning 2
-    const confirm2 = window.confirm(`[AVISO 2/3] ⚠️ ¡ATENCIÓN CRÍTICA! Al eliminar esta empresa se borrarán de forma PERMANENTE todas sus sucursales, productos, conductores y órdenes de entrega asociados. ¿Está absolutamente seguro de continuar?`);
+    const confirm2 = window.confirm(`[AVISO 2/3] ¡ATENCIÓN CRÍTICA! Al eliminar esta empresa se borrarán de forma PERMANENTE todas sus sucursales, productos, conductores y órdenes de entrega asociados. ¿Está absolutamente seguro de continuar?`);
     if (!confirm2) return;
 
     // Warning 3
-    const confirm3 = window.confirm(`[AVISO 3/3] 🛑 CONFIRMACIÓN FINAL: ¿Confirma la eliminación definitiva de la empresa "${name}" y todos sus datos vinculados? Una vez ejecutado, no se podrá recuperar la información.`);
+    const confirm3 = window.confirm(`[AVISO 3/3] CONFIRMACIÓN FINAL: ¿Confirma la eliminación definitiva de la empresa "${name}" y todos sus datos vinculados? Una vez ejecutado, no se podrá recuperar la información.`);
     if (!confirm3) return;
 
     setCompIsLoading(true);
@@ -3721,7 +3978,7 @@ export default function Dashboard() {
     setCompIsLoading(false);
     setCompMessage(
       deletedInDb
-        ? `¡La empresa "${name}" y todos sus datos asociados fueron eliminados con éxito de la base de datos!`
+        ? `¡La empresa "${name}" y todos sus datos asociados fueron eliminados con éxito de la plataforma!`
         : `La empresa "${name}" fue eliminada localmente.`
     );
 
@@ -3848,7 +4105,7 @@ export default function Dashboard() {
     }
 
     const confirm = window.confirm(
-      `¿Estás seguro de que deseas eliminar permanentemente al broker "${name || email}"?\n\nEsta acción borrará al broker de la base de datos y revocará sus accesos a la plataforma.`
+      `¿Estás seguro de que deseas eliminar permanentemente al broker "${name || email}"?\n\nEsta acción borrará al broker y revocará sus accesos a la plataforma.`
     );
     if (!confirm) return;
 
@@ -4499,7 +4756,7 @@ export default function Dashboard() {
 
   const handleDeleteRepartidor = async (id: string, name: string) => {
     const confirm = window.confirm(
-      `¿Estás seguro de que deseas eliminar permanentemente al repartidor "${name || 'este repartidor'}" de la red?\n\nEsta acción borrará su registro de la tabla 'repartidores' de la base de datos y no se podrá deshacer.`
+      `¿Estás seguro de que deseas eliminar permanentemente al repartidor "${name || 'este repartidor'}" de la red?\n\nEsta acción borrará su registro de forma permanente y no se podrá deshacer.`
     );
     if (!confirm) return;
 
@@ -5307,6 +5564,448 @@ export default function Dashboard() {
     setSucursalFormTarifas(prev => prev.filter((_, idx) => idx !== index));
   };
 
+  const uploadSucursalPhotoFiles = async (files: File[]): Promise<string[]> => {
+    const uploadedUrls: string[] = [];
+    for (const file of files) {
+      try {
+        const fileName = `sucursales/${Date.now()}_${file.name.replace(/[^a-zA-Z0-9.]/g, "_")}`;
+        const { data: uploadData, error: upErr } = await supabase.storage
+          .from("general")
+          .upload(fileName, file, { cacheControl: "3600", upsert: false });
+        if (!upErr && uploadData) {
+          const { data: urlData } = supabase.storage.from("general").getPublicUrl(fileName);
+          uploadedUrls.push(urlData.publicUrl);
+        } else {
+          console.warn("Sucursal photo upload warning:", upErr);
+        }
+      } catch (fErr) {
+        console.error("Error uploading photo:", fErr);
+      }
+    }
+    return uploadedUrls;
+  };
+
+  const buildSucursalTarifasJson = (
+    showRawJson: boolean,
+    rawJsonText: string,
+    tiers: { min_km: number; max_km: number; precio: number }[],
+    kmExtraEnabled: boolean,
+    kmExtraPrecio: number
+  ): { ok: true; data: any[] } | { ok: false; error: string } => {
+    if (showRawJson) {
+      try {
+        const parsed = JSON.parse(rawJsonText);
+        if (!Array.isArray(parsed)) {
+          return { ok: false, error: "El formato avanzado de Tarifas debe ser una lista válida." };
+        }
+        return { ok: true, data: parsed };
+      } catch (jsonErr: any) {
+        return { ok: false, error: "El formato de Tarifas es inválido: " + jsonErr.message };
+      }
+    }
+    const finalTarifas: any[] = tiers.map(t => ({
+      min_km: Number(t.min_km),
+      max_km: Number(t.max_km),
+      precio: Number(t.precio)
+    }));
+    if (kmExtraEnabled) {
+      finalTarifas.push({
+        km_extra: true,
+        precio_por_km: Number(kmExtraPrecio)
+      });
+    }
+    return { ok: true, data: finalTarifas };
+  };
+
+  const appendSucursalPhotoFilesWithPreviews = (
+    files: FileList | null,
+    setFiles: React.Dispatch<React.SetStateAction<File[]>>,
+    setPreviews: React.Dispatch<React.SetStateAction<string[]>>
+  ) => {
+    if (!files || files.length === 0) return;
+    const newFiles: File[] = Array.from(files);
+    setFiles(prev => [...prev, ...newFiles]);
+    newFiles.forEach(file => {
+      const reader = new FileReader();
+      reader.onload = (ev) => {
+        if (ev.target?.result) {
+          setPreviews(prev => [...prev, ev.target!.result as string]);
+        }
+      };
+      reader.readAsDataURL(file);
+    });
+  };
+
+  const handleAdminSucursalPhotosSelected = (e: React.ChangeEvent<HTMLInputElement>) => {
+    appendSucursalPhotoFilesWithPreviews(e.target.files, setAdminSucursalPhotoFiles, setAdminSucursalPhotoPreviews);
+  };
+
+  const handleRemoveAdminSucursalPhoto = (index: number) => {
+    setAdminSucursalPhotoFiles(prev => prev.filter((_, idx) => idx !== index));
+    setAdminSucursalPhotoPreviews(prev => prev.filter((_, idx) => idx !== index));
+  };
+
+  const handleAddAdminTarifaTier = () => {
+    const lastTier = adminSucursalTarifas[adminSucursalTarifas.length - 1];
+    const newMin = lastTier ? Number(lastTier.max_km) : 0;
+    const newMax = newMin + 5;
+    const newPrice = lastTier ? Number(lastTier.precio) + 15 : 40;
+    setAdminSucursalTarifas(prev => [...prev, { min_km: newMin, max_km: newMax, precio: newPrice }]);
+  };
+
+  const handleUpdateAdminTarifaTier = (index: number, field: "min_km" | "max_km" | "precio", val: number) => {
+    setAdminSucursalTarifas(prev => {
+      const updated = [...prev];
+      updated[index] = { ...updated[index], [field]: val };
+      return updated;
+    });
+  };
+
+  const handleRemoveAdminTarifaTier = (index: number) => {
+    setAdminSucursalTarifas(prev => prev.filter((_, idx) => idx !== index));
+  };
+
+  const renderSucursalDetailsFields = (cfg: {
+    disabled: boolean;
+    direccion: string;
+    setDireccion: (v: string) => void;
+    latitud: string;
+    setLatitud: (v: string) => void;
+    longitud: string;
+    setLongitud: (v: string) => void;
+    linkGoogleMaps: string;
+    setLinkGoogleMaps: (v: string) => void;
+    photoPreviews: string[];
+    onPhotosSelected: (e: React.ChangeEvent<HTMLInputElement>) => void;
+    onRemovePhoto: (idx: number) => void;
+    tarifas: { min_km: number; max_km: number; precio: number }[];
+    onAddTarifaTier: () => void;
+    onUpdateTarifaTier: (idx: number, field: "min_km" | "max_km" | "precio", val: number) => void;
+    onRemoveTarifaTier: (idx: number) => void;
+    kmExtraEnabled: boolean;
+    setKmExtraEnabled: (v: boolean) => void;
+    kmExtraPrecio: number;
+    setKmExtraPrecio: (v: number) => void;
+    showRawJson: boolean;
+    setShowRawJson: (v: boolean) => void;
+    rawJsonText: string;
+    setRawJsonText: (v: string) => void;
+  }) => (
+    <>
+      {/* SECCIÓN 1: UBICACIÓN */}
+      <div style={{ background: "rgba(0, 0, 0, 0.02)", padding: "16px", borderRadius: "var(--radius-md)", border: "1px solid var(--border-color)" }}>
+        <div style={{ display: "flex", alignItems: "center", gap: "8px", marginBottom: "12px" }}>
+          <MapPin size={18} style={{ color: "var(--primary)" }} />
+          <h4 style={{ margin: 0, fontSize: "0.95rem", fontWeight: 700, color: "var(--text-primary)" }}>
+            1. Ubicación de la Sucursal
+          </h4>
+        </div>
+
+        <div className={styles.formGroup} style={{ marginBottom: "12px" }}>
+          <label className={styles.inputLabel} style={{ fontWeight: 600, color: "var(--text-primary)" }}>
+            Dirección (DireccionSucursal)
+          </label>
+          <input
+            type="text"
+            placeholder="Ej. Puerto Mazatlán 3802, 64790 Monterrey, Nuevo León, Mexico"
+            value={cfg.direccion}
+            onChange={(e) => cfg.setDireccion(e.target.value)}
+            className={styles.formInput}
+            style={{ padding: "10px 12px" }}
+            disabled={cfg.disabled}
+          />
+        </div>
+
+        <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "12px" }}>
+          <div className={styles.formGroup}>
+            <label className={styles.inputLabel} style={{ fontWeight: 600, color: "var(--text-primary)" }}>
+              Latitud (Latitud)
+            </label>
+            <input
+              type="number"
+              step="any"
+              placeholder="25.624082"
+              value={cfg.latitud}
+              onChange={(e) => cfg.setLatitud(e.target.value)}
+              className={styles.formInput}
+              style={{ padding: "10px 12px", fontFamily: "var(--font-mono)" }}
+              disabled={cfg.disabled}
+            />
+          </div>
+          <div className={styles.formGroup}>
+            <label className={styles.inputLabel} style={{ fontWeight: 600, color: "var(--text-primary)" }}>
+              Longitud (Longitud)
+            </label>
+            <input
+              type="number"
+              step="any"
+              placeholder="-100.286626"
+              value={cfg.longitud}
+              onChange={(e) => cfg.setLongitud(e.target.value)}
+              className={styles.formInput}
+              style={{ padding: "10px 12px", fontFamily: "var(--font-mono)" }}
+              disabled={cfg.disabled}
+            />
+          </div>
+        </div>
+      </div>
+
+      {/* SECCIÓN 2: LINK DE GOOGLE MAPS */}
+      <div style={{ background: "rgba(0, 0, 0, 0.02)", padding: "16px", borderRadius: "var(--radius-md)", border: "1px solid var(--border-color)" }}>
+        <div style={{ display: "flex", alignItems: "center", gap: "8px", marginBottom: "12px" }}>
+          <ExternalLink size={18} style={{ color: "var(--primary)" }} />
+          <h4 style={{ margin: 0, fontSize: "0.95rem", fontWeight: 700, color: "var(--text-primary)" }}>
+            2. Link de Google Maps (LinkGoogleMaps)
+          </h4>
+        </div>
+
+        <div className={styles.formGroup}>
+          <input
+            type="url"
+            placeholder="https://maps.app.goo.gl/..."
+            value={cfg.linkGoogleMaps}
+            onChange={(e) => cfg.setLinkGoogleMaps(e.target.value)}
+            className={styles.formInput}
+            style={{ padding: "10px 12px" }}
+            disabled={cfg.disabled}
+          />
+          {cfg.linkGoogleMaps.trim() && (
+            <div style={{ marginTop: "6px" }}>
+              <a
+                href={cfg.linkGoogleMaps}
+                target="_blank"
+                rel="noopener noreferrer"
+                style={{
+                  fontSize: "0.75rem",
+                  color: "var(--primary)",
+                  display: "inline-flex",
+                  alignItems: "center",
+                  gap: "4px",
+                  fontWeight: 600,
+                  textDecoration: "underline"
+                }}
+              >
+                <ExternalLink size={12} /> Abrir y verificar enlace en Google Maps
+              </a>
+            </div>
+          )}
+        </div>
+      </div>
+
+      {/* SECCIÓN 3: FOTOS DE SUCURSAL */}
+      <div style={{ background: "rgba(0, 0, 0, 0.02)", padding: "16px", borderRadius: "var(--radius-md)", border: "1px solid var(--border-color)" }}>
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "12px" }}>
+          <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
+            <ImageIcon size={18} style={{ color: "var(--primary)" }} />
+            <h4 style={{ margin: 0, fontSize: "0.95rem", fontWeight: 700, color: "var(--text-primary)" }}>
+              3. Fotos de la Sucursal (FotosSucursales)
+            </h4>
+          </div>
+          <span style={{ fontSize: "0.75rem", color: "var(--text-muted)" }}>
+            {cfg.photoPreviews.length} fotos registradas
+          </span>
+        </div>
+
+        <input
+          type="file"
+          accept="image/*"
+          multiple
+          onChange={cfg.onPhotosSelected}
+          className={styles.formInput}
+          style={{ padding: "8px" }}
+          disabled={cfg.disabled}
+        />
+
+        {cfg.photoPreviews.length > 0 && (
+          <div style={{ display: "flex", flexWrap: "wrap", gap: "10px", marginTop: "12px" }}>
+            {cfg.photoPreviews.map((url, idx) => (
+              <div key={idx} style={{ position: "relative", width: "70px", height: "70px", borderRadius: "8px", overflow: "hidden", border: "1px solid var(--border-color)" }}>
+                <img src={url} alt={`Sucursal foto ${idx}`} style={{ width: "100%", height: "100%", objectFit: "cover" }} />
+                <button
+                  type="button"
+                  onClick={() => cfg.onRemovePhoto(idx)}
+                  title="Eliminar foto"
+                  style={{
+                    position: "absolute",
+                    top: "2px",
+                    right: "2px",
+                    background: "rgba(0, 0, 0, 0.75)",
+                    color: "white",
+                    border: "none",
+                    borderRadius: "50%",
+                    width: "18px",
+                    height: "18px",
+                    fontSize: "11px",
+                    cursor: "pointer",
+                    display: "flex",
+                    alignItems: "center",
+                    justifyContent: "center"
+                  }}
+                >
+                  <X size={14} />
+                </button>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+
+      {/* SECCIÓN 4: TARIFAS DE ENVÍO (JSONB) */}
+      <div style={{ background: "rgba(0, 0, 0, 0.02)", padding: "16px", borderRadius: "var(--radius-md)", border: "1px solid var(--border-color)" }}>
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "12px" }}>
+          <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
+            <Percent size={18} style={{ color: "var(--primary)" }} />
+            <h4 style={{ margin: 0, fontSize: "0.95rem", fontWeight: 700, color: "var(--text-primary)" }}>
+              4. Tarifas de Envío
+            </h4>
+          </div>
+          <button
+            type="button"
+            onClick={() => cfg.setShowRawJson(!cfg.showRawJson)}
+            style={{
+              background: "none",
+              border: "none",
+              color: "var(--primary)",
+              fontSize: "0.75rem",
+              fontWeight: 600,
+              cursor: "pointer",
+              textDecoration: "underline"
+            }}
+          >
+            {cfg.showRawJson ? "Modo Visual" : "Edición Avanzada"}
+          </button>
+        </div>
+
+        {cfg.showRawJson ? (
+          <div>
+            <textarea
+              rows={7}
+              value={cfg.rawJsonText}
+              onChange={(e) => cfg.setRawJsonText(e.target.value)}
+              className={styles.formInput}
+              style={{ fontFamily: "monospace", fontSize: "0.8rem", width: "100%", boxSizing: "border-box" }}
+              disabled={cfg.disabled}
+            />
+            <span style={{ fontSize: "0.7rem", color: "var(--text-muted)", marginTop: "4px", display: "block" }}>
+              Ejemplo: [{`{"min_km": 0, "max_km": 5, "precio": 40}`}, {`{"km_extra": true, "precio_por_km": 10}`}]
+            </span>
+          </div>
+        ) : (
+          <div style={{ display: "flex", flexDirection: "column", gap: "10px" }}>
+            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr auto", gap: "8px", alignItems: "center", fontSize: "0.75rem", fontWeight: 600, color: "var(--text-secondary)", marginBottom: "4px" }}>
+              <span>Desde (min km)</span>
+              <span>Hasta (max km)</span>
+              <span>Precio ($ MXN)</span>
+              <span></span>
+            </div>
+
+            {cfg.tarifas.map((tier, idx) => (
+              <div key={idx} style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr auto", gap: "8px", alignItems: "center" }}>
+                <input
+                  type="number"
+                  min="0"
+                  value={tier.min_km}
+                  onChange={(e) => cfg.onUpdateTarifaTier(idx, "min_km", Number(e.target.value))}
+                  className={styles.formInput}
+                  style={{ padding: "7px 10px" }}
+                  disabled={cfg.disabled}
+                />
+                <input
+                  type="number"
+                  min="1"
+                  value={tier.max_km}
+                  onChange={(e) => cfg.onUpdateTarifaTier(idx, "max_km", Number(e.target.value))}
+                  className={styles.formInput}
+                  style={{ padding: "7px 10px" }}
+                  disabled={cfg.disabled}
+                />
+                <div style={{ position: "relative" }}>
+                  <span style={{ position: "absolute", left: "8px", top: "50%", transform: "translateY(-50%)", fontSize: "0.8rem", color: "var(--text-muted)" }}>$</span>
+                  <input
+                    type="number"
+                    min="0"
+                    value={tier.precio}
+                    onChange={(e) => cfg.onUpdateTarifaTier(idx, "precio", Number(e.target.value))}
+                    className={styles.formInput}
+                    style={{ padding: "7px 10px 7px 22px" }}
+                    disabled={cfg.disabled}
+                  />
+                </div>
+                <button
+                  type="button"
+                  onClick={() => cfg.onRemoveTarifaTier(idx)}
+                  title="Eliminar rango"
+                  style={{
+                    background: "rgba(247, 52, 12, 0.08)",
+                    border: "1px solid rgba(247, 52, 12, 0.2)",
+                    color: "var(--primary)",
+                    borderRadius: "var(--radius-sm)",
+                    padding: "6px 8px",
+                    cursor: "pointer",
+                    display: "flex",
+                    alignItems: "center",
+                    justifyContent: "center"
+                  }}
+                >
+                  <Trash2 size={13} />
+                </button>
+              </div>
+            ))}
+
+            <button
+              type="button"
+              onClick={cfg.onAddTarifaTier}
+              style={{
+                padding: "6px 12px",
+                background: "rgba(0, 0, 0, 0.04)",
+                border: "1px dashed var(--border-color)",
+                borderRadius: "var(--radius-sm)",
+                color: "var(--text-primary)",
+                fontSize: "0.75rem",
+                fontWeight: 600,
+                cursor: "pointer",
+                display: "inline-flex",
+                alignItems: "center",
+                gap: "6px",
+                width: "fit-content",
+                marginTop: "4px"
+              }}
+            >
+              <Plus size={13} /> Agregar Rango de Km
+            </button>
+
+            <div style={{ marginTop: "12px", paddingTop: "12px", borderTop: "1px solid var(--border-color)", display: "flex", alignItems: "center", gap: "12px" }}>
+              <label style={{ display: "flex", alignItems: "center", gap: "6px", fontSize: "0.82rem", fontWeight: 600, color: "var(--text-primary)", cursor: "pointer" }}>
+                <input
+                  type="checkbox"
+                  checked={cfg.kmExtraEnabled}
+                  onChange={(e) => cfg.setKmExtraEnabled(e.target.checked)}
+                  disabled={cfg.disabled}
+                />
+                Cobro por Kilómetro Extra (km_extra)
+              </label>
+
+              {cfg.kmExtraEnabled && (
+                <div style={{ display: "flex", alignItems: "center", gap: "6px", marginLeft: "auto" }}>
+                  <span style={{ fontSize: "0.8rem", color: "var(--text-secondary)" }}>Precio/km: $</span>
+                  <input
+                    type="number"
+                    min="1"
+                    value={cfg.kmExtraPrecio}
+                    onChange={(e) => cfg.setKmExtraPrecio(Number(e.target.value))}
+                    className={styles.formInput}
+                    style={{ width: "70px", padding: "6px 8px" }}
+                    disabled={cfg.disabled}
+                  />
+                </div>
+              )}
+            </div>
+          </div>
+        )}
+      </div>
+    </>
+  );
+
   const handleSaveSucursal = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!editingSucursal) return;
@@ -5317,49 +6016,23 @@ export default function Dashboard() {
 
     try {
       // 1. Upload new photos to Supabase Storage if any
-      const uploadedUrls: string[] = [];
-      for (const file of sucursalFormPhotoFiles) {
-        try {
-          const fileName = `sucursales/${Date.now()}_${file.name.replace(/[^a-zA-Z0-9.]/g, '_')}`;
-          const { data: uploadData, error: upErr } = await supabase.storage
-            .from("general")
-            .upload(fileName, file, { cacheControl: "3600", upsert: false });
-          if (!upErr && uploadData) {
-            const { data: urlData } = supabase.storage.from("general").getPublicUrl(fileName);
-            uploadedUrls.push(urlData.publicUrl);
-          } else {
-            console.warn("Sucursal photo upload warning:", upErr);
-          }
-        } catch (fErr) {
-          console.error("Error uploading photo:", fErr);
-        }
-      }
-
+      const uploadedUrls = await uploadSucursalPhotoFiles(sucursalFormPhotoFiles);
       const finalFotos = [...sucursalFormFotos, ...uploadedUrls];
 
       // 2. Build final Tarifas JSON
-      let finalTarifas: any[] = [];
-      if (sucursalShowRawJson) {
-        try {
-          finalTarifas = JSON.parse(sucursalRawJsonText);
-        } catch (jsonErr: any) {
-          setSucursalError("El formato JSON de Tarifas es inválido: " + jsonErr.message);
-          setSucursalIsLoading(false);
-          return;
-        }
-      } else {
-        finalTarifas = sucursalFormTarifas.map(t => ({
-          min_km: Number(t.min_km),
-          max_km: Number(t.max_km),
-          precio: Number(t.precio)
-        }));
-        if (sucursalKmExtraEnabled) {
-          finalTarifas.push({
-            km_extra: true,
-            precio_por_km: Number(sucursalKmExtraPrecio)
-          });
-        }
+      const tarifasResult = buildSucursalTarifasJson(
+        sucursalShowRawJson,
+        sucursalRawJsonText,
+        sucursalFormTarifas,
+        sucursalKmExtraEnabled,
+        sucursalKmExtraPrecio
+      );
+      if (!tarifasResult.ok) {
+        setSucursalError(tarifasResult.error);
+        setSucursalIsLoading(false);
+        return;
       }
+      const finalTarifas = tarifasResult.data;
 
       const wasAtencion = isSucursalMarkedAtencion(editingSucursal);
       if (wasAtencion && !finalTarifas.some((t: any) => t && (t.estado_atencion === true || t.status === "Atención"))) {
@@ -5495,6 +6168,26 @@ export default function Dashboard() {
     if (!newCompLogoFile && !newCompLogoPreview) {
       setCompError("Por favor, sube el logo de la empresa (máximo 1000x1000 px, cuadrado 1:1).");
       return;
+    }
+
+    let preparedAdminSucursalTarifas: any[] = [];
+    if (adminAddSucursalEnabled) {
+      if (!adminSucursalNombre.trim()) {
+        setCompError("Por favor, ingresa el nombre de la sucursal o desactiva la opción de añadir sucursal.");
+        return;
+      }
+      const tarifasCheck = buildSucursalTarifasJson(
+        adminSucursalShowRawJson,
+        adminSucursalRawJsonText,
+        adminSucursalTarifas,
+        adminSucursalKmExtraEnabled,
+        adminSucursalKmExtraPrecio
+      );
+      if (!tarifasCheck.ok) {
+        setCompError(tarifasCheck.error);
+        return;
+      }
+      preparedAdminSucursalTarifas = tarifasCheck.data;
     }
 
     const cleanedPhones = newCompPhones.filter(phone => phone.trim() !== "");
@@ -5727,6 +6420,35 @@ export default function Dashboard() {
         }
       }
 
+      // Step 2.5: Optional manual Sucursal creation
+      let createdAdminSucursalId: string | null = null;
+      if (adminAddSucursalEnabled) {
+        const uploadedSucursalFotos = await uploadSucursalPhotoFiles(adminSucursalPhotoFiles);
+        const newSucursalId = crypto.randomUUID();
+        const adminSucursalPayload = {
+          IDSucursal: newSucursalId,
+          IDEmpresa: companyIdToUse.trim(),
+          NombreSucursal: adminSucursalNombre.trim(),
+          TelefonosSucursal: adminSucursalTelefono.trim() ? [adminSucursalTelefono.trim()] : [],
+          DireccionSucursal: adminSucursalDireccion.trim() || null,
+          Latitud: adminSucursalLatitud !== "" ? Number(adminSucursalLatitud) : null,
+          Longitud: adminSucursalLongitud !== "" ? Number(adminSucursalLongitud) : null,
+          LinkGoogleMaps: adminSucursalLinkGoogleMaps.trim() || null,
+          FotosSucursales: uploadedSucursalFotos,
+          Tarifas: preparedAdminSucursalTarifas,
+          DisponibleSucursal: true,
+          Disponibilidad: true
+        };
+        const { error: sucInsertErr } = await supabase
+          .from("Sucursales")
+          .insert([adminSucursalPayload]);
+        if (sucInsertErr) {
+          console.warn("Failed inserting optional sucursal:", sucInsertErr.message);
+        } else {
+          createdAdminSucursalId = newSucursalId;
+        }
+      }
+
       // Step 3: Automatically ensure unique row in personalizacion_web for this company
       try {
         // Consultar sucursales existentes para activarlas automáticamente si existen
@@ -5734,13 +6456,16 @@ export default function Dashboard() {
         try {
           const { data: compBranches } = await supabase
             .from("Sucursales")
-            .select("id")
+            .select("IDSucursal, id")
             .eq("IDEmpresa", companyIdToUse.trim());
           if (compBranches && compBranches.length > 0) {
-            activeBranchIds = compBranches.map((b: any) => String(b.id));
+            activeBranchIds = compBranches.map((b: any) => String(b.IDSucursal || b.id));
+          } else if (createdAdminSucursalId) {
+            activeBranchIds = [createdAdminSucursalId];
           }
         } catch (bErr) {
           console.warn("Could not query branches for web customization:", bErr);
+          if (createdAdminSucursalId) activeBranchIds = [createdAdminSucursalId];
         }
 
         const { data: existingWebConfig } = await supabase
@@ -5826,14 +6551,22 @@ export default function Dashboard() {
       console.error("Local storage error:", e);
     }
 
+    const hadSucursalAdded = adminAddSucursalEnabled;
     setCompMessage(
       editingCompany
-        ? (processedInDb ? "¡Empresa y usuarios administradores actualizados con éxito!" : "Empresa actualizada localmente.")
-        : (processedInDb ? "¡Empresa y usuarios administradores creados con éxito!" : "Empresa y administradores creados localmente.")
+        ? (processedInDb
+            ? (hadSucursalAdded ? "¡Empresa actualizada y nueva sucursal agregada con éxito!" : "¡Empresa y usuarios administradores actualizados con éxito!")
+            : "Empresa actualizada localmente.")
+        : (processedInDb
+            ? (hadSucursalAdded ? "¡Empresa, administradores y sucursal inicial creados con éxito!" : "¡Empresa y usuarios administradores creados con éxito!")
+            : "Empresa y administradores creados localmente.")
     );
 
     resetCompanyForm();
     fetchSaCompanies();
+    if (hadSucursalAdded) {
+      fetchBrokerSucursales();
+    }
   };
 
   // ========== PAYMENT CONFIG FUNCTIONS ==========
@@ -5938,7 +6671,7 @@ export default function Dashboard() {
     setPayIsLoading(false);
     setPayMessage(
       savedInDb
-        ? "¡Configuración de pasarelas de pago guardada exitosamente en la base de datos!"
+        ? "¡Configuración de pasarelas de pago guardada exitosamente!"
         : "Configuración guardada localmente. Se sincronizará cuando haya conexión."
     );
 
@@ -6369,7 +7102,7 @@ export default function Dashboard() {
       )}
 
       {/* Master Form Grid 1: Visual Media & Colors */}
-      <div style={{ display: "grid", gridTemplateColumns: "1.1fr 1fr", gap: "24px" }}>
+      <div className={styles.mobileStackAsymCol}>
         
         {/* Left Column: Logo, Portada & Galería */}
         <div style={{ display: "flex", flexDirection: "column", gap: "20px" }}>
@@ -6556,13 +7289,13 @@ export default function Dashboard() {
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "14px" }}>
               <div>
                 <h4 className={styles.inputLabel} style={{ margin: 0, fontSize: "0.95rem", display: "flex", alignItems: "center", gap: "8px" }}>
-                  <Palette size={16} style={{ color: "var(--primary)" }} /> Paleta de Colores (RGB / HEX)
+                  <Palette size={16} style={{ color: "var(--primary)" }} /> Paleta de Colores
                 </h4>
                 <span style={{ fontSize: "0.7rem", color: "var(--text-muted)" }}>Personaliza los tonos de fondo, títulos y texto</span>
               </div>
             </div>
 
-            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: "12px", marginBottom: "16px" }}>
+            <div className={styles.mobileStackThreeCol} style={{ marginBottom: "16px" }}>
               {/* Color de Fondo */}
               <div className={styles.formGroup} style={{ margin: 0 }}>
                 <label style={{ fontSize: "0.72rem", color: "var(--text-secondary)", fontWeight: 600, marginBottom: "6px", display: "block" }}>
@@ -6707,7 +7440,7 @@ export default function Dashboard() {
               Contacto y Redes Sociales
             </h4>
 
-            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "12px" }}>
+            <div className={styles.mobileStackTwoCol} style={{ gap: "12px" }}>
               <div className={styles.formGroup} style={{ margin: 0 }}>
                 <label className={styles.inputLabel} style={{ fontSize: "0.72rem" }}>WhatsApp Oficial de Pedidos</label>
                 <input
@@ -6787,7 +7520,7 @@ export default function Dashboard() {
           </div>
         </div>
 
-        <div style={{ display: "grid", gridTemplateColumns: "1.2fr 1fr", gap: "20px" }}>
+        <div className={styles.mobileStackAsymCol}>
           {/* Inputs Column */}
           <div style={{ display: "flex", flexDirection: "column", gap: "14px" }}>
             <div className={styles.formGroup} style={{ margin: 0 }}>
@@ -6864,7 +7597,7 @@ export default function Dashboard() {
       </div>
 
       {/* Master Form Grid 2: Sucursales Habilitadas & Orden de Secciones */}
-      <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "24px" }}>
+      <div className={styles.mobileStackTwoCol}>
         
         {/* Card: Sucursales Habilitadas en la Web */}
         <div className="glass-panel" style={{ padding: "20px", borderRadius: "var(--radius-lg)" }}>
@@ -7081,7 +7814,7 @@ export default function Dashboard() {
   return (
     <div className={styles.dashboardWrapper}>
       {/* Navigation Sidebar */}
-      <Sidebar activeTab={activeTab} setActiveTab={setActiveTab} onLogout={handleLogout} superAdmin={isSuperAdmin} isAdmin={isAdmin} />
+      <Sidebar activeTab={activeTab} setActiveTab={setActiveTab} onLogout={handleLogout} superAdmin={isSuperAdmin} isAdmin={isAdmin} userRole={userRole} />
 
       {/* Main Panel Content */}
       <div className={styles.mainContent}>
@@ -7198,11 +7931,11 @@ export default function Dashboard() {
                                 </span>
                               </div>
                               <div style={{ fontSize: '0.8rem', color: 'var(--text-secondary)', marginTop: '4px' }}>
-                                📍 {del.address}
+                                Dirección: {del.address}
                               </div>
                               {del.items && (
                                 <div style={{ fontSize: '0.78rem', color: 'var(--text-muted)', marginTop: '4px', fontStyle: 'italic' }}>
-                                  📦 {del.items}
+                                  Artículos: {del.items}
                                 </div>
                               )}
                               <div className={styles.activityMeta} style={{ marginTop: '8px', borderTop: '1px solid rgba(255,255,255,0.03)', paddingTop: '6px' }}>
@@ -7220,166 +7953,511 @@ export default function Dashboard() {
             </>
           )}
 
-          {/* TAB 2: GESTIONAR ORDENES */}
-          {activeTab === "deliveries" && (
-            <div className={styles.deliveriesGrid} style={{ gridTemplateColumns: '1fr' }}>
-              
-              {/* Single Column: Order List */}
-              <div className="glass-panel" style={{ padding: "24px", display: "flex", flexDirection: "column", height: "100%", borderRadius: "var(--radius-lg)", border: "1px solid var(--border-color)", background: "var(--bg-card)", overflow: "hidden" }}>
-                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "16px", flexShrink: 0 }}>
-                  <h3 className={styles.sectionTitle} style={{ margin: 0 }}>Listado de Pedidos Reales (Supabase)</h3>
-                  
-                  {/* Category Filter */}
-                  <div className={styles.orderFilter} style={{ margin: 0, border: "none" }}>
-                    {(["all", "pending", "transit", "delivered"] as const).map((filter) => (
-                      <button
-                        key={filter}
-                        onClick={() => setOrderFilter(filter)}
-                        className={`${styles.filterBtn} ${orderFilter === filter ? styles.filterBtnActive : ""}`}
-                      >
-                        {filter === "all" ? "Todos" : filter === "pending" ? "Pendientes" : filter === "transit" ? "En Ruta" : "Completados"}
-                      </button>
-                    ))}
-                  </div>
-                </div>
+          {/* TAB 2: GESTIONAR ORDENES (PEDIDOS ENVIADOS EN LISTA) */}
+          {activeTab === "deliveries" && (() => {
+            const now = new Date();
+            let cutoffMs = 0;
+            if (clientOrdersTimeframe === "day") {
+              cutoffMs = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+            } else if (clientOrdersTimeframe === "week") {
+              cutoffMs = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 6).getTime();
+            } else if (clientOrdersTimeframe === "month") {
+              cutoffMs = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 29).getTime();
+            } else if (clientOrdersTimeframe === "year") {
+              cutoffMs = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 364).getTime();
+            }
 
-                <div className={styles.scrollList} style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(320px, 1fr))', gridAutoRows: 'max-content', gap: '16px', overflowY: 'auto', flexGrow: 1, paddingRight: '4px' }}>
-                  {orders
-                    .filter(o => {
-                      if (orderFilter === "all") return true;
-                      if (orderFilter === "pending") return o.status === "creada" || o.status === "en_preparacion" || o.status === "lista";
-                      if (orderFilter === "transit") return o.status === "en_camino";
-                      if (orderFilter === "delivered") return o.status === "entregada" || o.status === "cancelada";
-                      return true;
-                    })
-                    .map((order) => {
-                      const isSelected = selectedOrderId === order.id;
-                      const orderItems = order.products.map(p => `${p.name} x${p.quantity}`).join(", ");
-                      const dateObj = new Date(order.createdAt);
-                      const formattedTime = isNaN(dateObj.getTime()) ? "" : dateObj.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
-                      
-                      return (
-                        <div 
-                          key={order.id} 
-                          onClick={() => setSelectedOrderId(order.id)}
-                          className={`${styles.orderCard} ${isSelected ? styles.orderCardSelected : ""}`}
-                          style={{ margin: 0, height: 'fit-content', padding: '16px', display: 'flex', flexDirection: 'column', gap: '12px' }}
-                        >
-                          <div className={styles.cardHeader} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
-                            <div>
-                              <span className={styles.cardTitle} style={{ fontSize: '0.95rem', fontWeight: 700 }}>{order.customerName}</span>
-                              <div style={{ fontSize: '0.7rem', color: 'var(--text-muted)', marginTop: '2px' }}>ID: {order.id}</div>
-                            </div>
-                            <span className={`${styles.badge} ${
-                              order.status === "creada" || order.status === "en_preparacion" || order.status === "lista"
-                                ? styles.badgePending 
-                                : order.status === "en_camino"
-                                  ? styles.badgeTransit 
-                                  : styles.badgeDelivered
-                            }`} style={order.status === "cancelada" ? { background: 'rgba(239,68,68,0.1)', color: '#ef4444', border: '1px solid rgba(239,68,68,0.2)' } : {}}>
-                              {order.status === "creada" ? "Creada" : 
-                               order.status === "en_preparacion" ? "En Preparación" : 
-                               order.status === "lista" ? "Lista" : 
-                               order.status === "en_camino" ? "En Camino" : 
-                               order.status === "entregada" ? "Entregada ✓" : "Cancelada ✕"}
-                            </span>
-                          </div>
+            const getMatchedDelivery = (order: Order) => {
+              const cleanOrderId = String(order.id).replace(/^ord-/, "");
+              return deliveries.find(
+                (d) =>
+                  (d.orderId && String(d.orderId) === String(order.id)) ||
+                  String(d.id) === `del-${cleanOrderId}` ||
+                  String(d.id) === String(order.id)
+              );
+            };
 
-                          <div className={styles.cardDetails} style={{ fontSize: '0.8rem', display: 'flex', flexDirection: 'column', gap: '6px' }}>
-                            <span>📍 <strong>Dirección:</strong> {order.address}</span>
-                            <span style={{ opacity: 0.9 }}>📦 <strong>Artículos:</strong> {orderItems}</span>
-                            <span style={{ color: 'var(--primary)', fontWeight: 'bold' }}>💰 <strong>Total:</strong> ${order.total.toFixed(2)}</span>
-                          </div>
-                          
-                          <div style={{ borderTop: '1px solid rgba(255,255,255,0.05)', paddingTop: '10px', display: 'flex', flexDirection: 'column', gap: '8px' }}>
-                            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '0.72rem', color: 'var(--text-muted)' }}>
-                              <span>Registrado: {formattedTime}</span>
-                              <span>Tipo: <strong style={{ color: 'var(--text-secondary)' }}>{order.tipoEntrega === 'a_domicilio' ? 'A Domicilio' : order.tipoEntrega === 'para_llevar' ? 'Para Llevar' : 'Comer Aquí'}</strong></span>
-                            </div>
+            const filteredOrders = orders
+              .filter((o) => {
+                if (cutoffMs > 0) {
+                  const t = new Date(o.createdAt).getTime();
+                  if (isNaN(t) || t < cutoffMs) return false;
+                }
+                const matchedDelivery = getMatchedDelivery(o);
+                const delStatus = String(matchedDelivery?.status || "").trim().toLowerCase();
+                const isCanceled = delStatus === "canceled" || delStatus === "cancelled" || o.status === "cancelada";
 
-                            {/* Dropdowns for managing order repartidor & status */}
-                            <div style={{ display: 'flex', gap: '8px', marginTop: '4px' }}>
-                              {order.tipoEntrega === "a_domicilio" && (
-                                <div style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: '3px' }}>
-                                  <label style={{ fontSize: '0.65rem', color: 'var(--text-muted)' }}>Repartidor</label>
-                                  <select
-                                    value={order.repartidorId || ""}
-                                    onChange={(e) => updateOrderDriver(order.id, e.target.value || null)}
-                                    className={styles.formInput}
-                                    style={{ padding: "4px 8px", fontSize: "0.72rem", height: "30px", background: 'var(--bg-secondary)', border: '1px solid var(--border-color)', color: 'var(--text-primary)', borderRadius: '6px', width: '100%' }}
-                                    onClick={(e) => e.stopPropagation()}
-                                  >
-                                    <option value="">Sin Asignar</option>
-                                    {personnel.filter(p => p.role === "Repartidor").map(d => (
-                                      <option key={d.id} value={d.id}>{d.name}</option>
-                                    ))}
-                                  </select>
-                                </div>
+                if (orderFilter === "all") return true;
+                if (orderFilter === "pending") {
+                  return !isCanceled && (o.status === "creada" || o.status === "en_preparacion" || o.status === "lista");
+                }
+                if (orderFilter === "transit") return !isCanceled && o.status === "en_camino";
+                if (orderFilter === "delivered") return !isCanceled && o.status === "entregada";
+                if (orderFilter === "canceled") return isCanceled;
+                return true;
+              })
+              .sort((a, b) => (new Date(b.createdAt).getTime() || 0) - (new Date(a.createdAt).getTime() || 0));
+
+            const timeframeOptions: { key: "day" | "week" | "month" | "year" | "all"; label: string }[] = [
+              { key: "day", label: "Hoy" },
+              { key: "week", label: "Semana" },
+              { key: "month", label: "Mes" },
+              { key: "year", label: "Año" },
+              { key: "all", label: "Todo" }
+            ];
+
+            const statusOptions: { key: "all" | "pending" | "transit" | "delivered" | "canceled"; label: string }[] = [
+              { key: "all", label: "Todos" },
+              { key: "pending", label: "Pendientes" },
+              { key: "transit", label: "En Ruta" },
+              { key: "delivered", label: "Completados" },
+              { key: "canceled", label: "Cancelados" }
+            ];
+
+            return (
+              <div className={styles.deliveriesGrid} style={{ gridTemplateColumns: "1fr" }}>
+                <div className={`glass-panel ${styles.clientOrdersPanel}`}>
+                  {/* Live Delivery Alerts for Business Owners / Admins */}
+                  {deliveryAlerts.length > 0 && (
+                    <div style={{ display: "flex", flexDirection: "column", gap: "8px", flexShrink: 0 }}>
+                      {deliveryAlerts.map((alertItem) => {
+                        const isCanceledAlert = alertItem.type === "canceled";
+                        return (
+                          <div
+                            key={alertItem.id}
+                            style={{
+                              display: "flex",
+                              alignItems: "center",
+                              justifyContent: "space-between",
+                              gap: "12px",
+                              padding: "10px 14px",
+                              borderRadius: "var(--radius-md)",
+                              background: isCanceledAlert ? "rgba(239, 68, 68, 0.08)" : "rgba(16, 185, 129, 0.09)",
+                              border: `1px solid ${isCanceledAlert ? "rgba(239, 68, 68, 0.25)" : "rgba(16, 185, 129, 0.28)"}`,
+                              color: isCanceledAlert ? "#b91c1c" : "#065f46"
+                            }}
+                          >
+                            <div style={{ display: "flex", alignItems: "center", gap: "10px", minWidth: 0 }}>
+                              {isCanceledAlert ? (
+                                <XCircle size={18} style={{ flexShrink: 0 }} />
+                              ) : (
+                                <CheckCircle2 size={18} style={{ flexShrink: 0 }} />
                               )}
-
-                              <div style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: '3px' }}>
-                                <label style={{ fontSize: '0.65rem', color: 'var(--text-muted)' }}>Estado</label>
-                                <select
-                                  value={order.status}
-                                  onChange={(e) => updateOrderStatus(order.id, e.target.value as Order['status'])}
-                                  className={styles.formInput}
-                                  style={{ padding: "4px 8px", fontSize: "0.72rem", height: "30px", background: 'var(--bg-secondary)', border: '1px solid var(--border-color)', color: 'var(--text-primary)', borderRadius: '6px', width: '100%' }}
-                                  onClick={(e) => e.stopPropagation()}
-                                >
-                                  <option value="creada">Creada</option>
-                                  <option value="en_preparacion">En Preparación</option>
-                                  <option value="lista">Lista</option>
-                                  <option value="en_camino">En Camino</option>
-                                  <option value="entregada">Entregada</option>
-                                  <option value="cancelada">Cancelada</option>
-                                </select>
+                              <div style={{ fontSize: "0.82rem", lineHeight: 1.35 }}>
+                                <strong style={{ display: "block" }}>{alertItem.message}</strong>
+                                <span style={{ fontSize: "0.74rem", opacity: 0.85 }}>
+                                  Cliente: {alertItem.customerName}
+                                  {alertItem.driverName ? ` — Repartidor: ${alertItem.driverName}` : ""}
+                                  {alertItem.timestamp ? ` (${alertItem.timestamp})` : ""}
+                                </span>
                               </div>
                             </div>
-
-                            {(order.status === "creada" || order.status === "en_preparacion" || order.status === "lista") && (
-                              <button
-                                type="button"
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  handleDispatchOrder(order);
-                                }}
-                                style={{
-                                  marginTop: "4px",
-                                  padding: "6px 10px",
-                                  background: "#F7340C",
-                                  color: "#ffffff",
-                                  border: "none",
-                                  borderRadius: "4px",
-                                  fontSize: "0.74rem",
-                                  fontWeight: 700,
-                                  cursor: "pointer",
-                                  width: "100%"
-                                }}
-                              >
-                                Establecer Pedido a Entrega (Enviar al Broker)
-                              </button>
-                            )}
+                            <button
+                              type="button"
+                              onClick={() => dismissDeliveryAlert(alertItem.id)}
+                              style={{
+                                background: "#ffffff",
+                                border: "1px solid var(--border-color)",
+                                borderRadius: "6px",
+                                padding: "4px 10px",
+                                fontSize: "0.72rem",
+                                fontWeight: 600,
+                                color: "var(--text-primary)",
+                                cursor: "pointer",
+                                flexShrink: 0
+                              }}
+                            >
+                              Cerrar
+                            </button>
                           </div>
-                        </div>
-                      );
-                    })}
-
-                  {orders.filter(o => {
-                    if (orderFilter === "all") return true;
-                    if (orderFilter === "pending") return o.status === "creada" || o.status === "en_preparacion" || o.status === "lista";
-                    if (orderFilter === "transit") return o.status === "en_camino";
-                    if (orderFilter === "delivered") return o.status === "entregada" || o.status === "cancelada";
-                    return true;
-                  }).length === 0 && (
-                    <div style={{ gridColumn: '1 / -1', textAlign: "center", color: "var(--text-muted)", padding: "40px 20px", fontSize: "0.85rem" }}>
-                      No hay pedidos en esta categoría.
+                        );
+                      })}
                     </div>
                   )}
+
+                  {/* Header & Filters */}
+                  <div
+                    style={{
+                      display: "flex",
+                      justifyContent: "space-between",
+                      alignItems: "center",
+                      flexWrap: "wrap",
+                      gap: "12px",
+                      flexShrink: 0
+                    }}
+                  >
+                    <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
+                      <h3 className={styles.sectionTitle} style={{ margin: 0 }}>
+                        Listado de Pedidos Enviados
+                      </h3>
+                      <span
+                        className={styles.badge}
+                        style={{
+                          background: "var(--primary-glow)",
+                          color: "var(--primary)",
+                          fontSize: "0.74rem",
+                          padding: "3px 10px"
+                        }}
+                      >
+                        {filteredOrders.length} {filteredOrders.length === 1 ? "pedido" : "pedidos"}
+                      </span>
+                    </div>
+
+                    <div style={{ display: "flex", alignItems: "center", gap: "10px", flexWrap: "wrap" }}>
+                      {/* Timeframe Filter (Default: Hoy) */}
+                      <div
+                        style={{
+                          display: "inline-flex",
+                          background: "var(--bg-secondary)",
+                          border: "1px solid var(--border-color)",
+                          borderRadius: "var(--radius-sm)",
+                          padding: "3px",
+                          gap: "2px",
+                          maxWidth: "100%",
+                          overflowX: "auto"
+                        }}
+                      >
+                        {timeframeOptions.map((tf) => (
+                          <button
+                            key={tf.key}
+                            type="button"
+                            onClick={() => setClientOrdersTimeframe(tf.key)}
+                            style={{
+                              padding: "5px 10px",
+                              borderRadius: "4px",
+                              border: "none",
+                              background: clientOrdersTimeframe === tf.key ? "#F7340C" : "transparent",
+                              color: clientOrdersTimeframe === tf.key ? "#ffffff" : "var(--text-secondary)",
+                              fontSize: "0.75rem",
+                              fontWeight: 600,
+                              cursor: "pointer"
+                            }}
+                          >
+                            {tf.label}
+                          </button>
+                        ))}
+                      </div>
+
+                      {/* Status Filter */}
+                      <div className={styles.orderFilter} style={{ margin: 0, border: "none", flexWrap: "wrap" }}>
+                        {statusOptions.map((st) => (
+                          <button
+                            key={st.key}
+                            type="button"
+                            onClick={() => setOrderFilter(st.key)}
+                            className={`${styles.filterBtn} ${orderFilter === st.key ? styles.filterBtnActive : ""}`}
+                          >
+                            {st.label}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Row-based List Table */}
+                  <div className={styles.tableWrapper} style={{ overflowY: "auto", flexGrow: 1 }}>
+                    <table className={styles.table}>
+                      <thead>
+                        <tr>
+                          <th>Pedido / Hora</th>
+                          <th>Cliente / Destino</th>
+                          <th>Artículos / Total</th>
+                          <th>Repartidor (Delivery)</th>
+                          <th>Estado</th>
+                          <th style={{ textAlign: "right" }}>Acción</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {filteredOrders.length === 0 ? (
+                          <tr>
+                            <td colSpan={6} style={{ textAlign: "center", color: "var(--text-muted)", padding: "40px 20px", fontSize: "0.85rem" }}>
+                              No hay pedidos registrados para este período y filtro.
+                            </td>
+                          </tr>
+                        ) : (
+                          filteredOrders.map((order) => {
+                            const isSelected = selectedOrderId === order.id;
+                            const orderItems = order.products
+                              .map((p) => {
+                                const mods: string[] = [];
+                                if (p.removedIngredients && p.removedIngredients.length > 0) {
+                                  mods.push(...p.removedIngredients.map((r) => `Sin ${r}`));
+                                }
+                                if (p.addedExtras && p.addedExtras.length > 0) {
+                                  mods.push(...p.addedExtras.map((ex) => `+ Extra ${ex.name}`));
+                                }
+                                const modSuffix = mods.length > 0 ? ` (${mods.join(", ")})` : "";
+                                return `${p.name} x${p.quantity}${modSuffix}`;
+                              })
+                              .join(", ");
+                            const dateObj = new Date(order.createdAt);
+                            const formattedDate = isNaN(dateObj.getTime())
+                              ? "-"
+                              : dateObj.toLocaleDateString("es-MX", { day: "2-digit", month: "short" });
+                            const formattedTime = isNaN(dateObj.getTime())
+                              ? "-"
+                              : dateObj.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+
+                            const matchedDelivery = getMatchedDelivery(order);
+                            const delStatusRaw = String(matchedDelivery?.status || "").trim().toLowerCase();
+                            const isDeliveryCanceled =
+                              delStatusRaw === "canceled" ||
+                              delStatusRaw === "cancelled" ||
+                              order.status === "cancelada";
+                            const assignedDriverId = matchedDelivery?.driverId || order.repartidorId || "";
+                            const resolvedDriverName = assignedDriverId
+                              ? (
+                                  driverDirectory[assignedDriverId]?.name ||
+                                  drivers.find((d) => String(d.id) === String(assignedDriverId))?.name ||
+                                  saDriversList.find((d) => String(d.id || d.id_repartidor) === String(assignedDriverId))?.name ||
+                                  personnel.find((p) => String(p.id) === String(assignedDriverId))?.name ||
+                                  "Repartidor asignado"
+                                )
+                              : "";
+                            const isTakenByDriver = Boolean(assignedDriverId) && !isDeliveryCanceled;
+                            const isDeliveryCompleted =
+                              delStatusRaw === "delivered" ||
+                              delStatusRaw === "entregada" ||
+                              delStatusRaw === "completed" ||
+                              order.status === "entregada";
+
+                            return (
+                              <tr
+                                key={order.id}
+                                onClick={() => setSelectedOrderId(order.id)}
+                                style={{
+                                  background: isSelected ? "rgba(247, 52, 12, 0.04)" : undefined,
+                                  cursor: "pointer"
+                                }}
+                              >
+                                <td style={{ verticalAlign: "top" }}>
+                                  <div style={{ fontFamily: "var(--font-mono)", fontWeight: 700, fontSize: "0.8rem", color: "var(--text-primary)" }}>
+                                    #{String(order.id).slice(-8)}
+                                  </div>
+                                  <div style={{ fontSize: "0.73rem", color: "var(--text-muted)", marginTop: "2px" }}>
+                                    {formattedDate}, {formattedTime}
+                                  </div>
+                                  <span
+                                    style={{
+                                      display: "inline-block",
+                                      marginTop: "4px",
+                                      fontSize: "0.68rem",
+                                      fontWeight: 600,
+                                      padding: "2px 7px",
+                                      borderRadius: "4px",
+                                      background: "var(--bg-secondary)",
+                                      border: "1px solid var(--border-color)",
+                                      color: "var(--text-secondary)"
+                                    }}
+                                  >
+                                    {order.tipoEntrega === "a_domicilio"
+                                      ? "A Domicilio"
+                                      : order.tipoEntrega === "para_llevar"
+                                        ? "Para Llevar"
+                                        : "Comer Aquí"}
+                                  </span>
+                                </td>
+
+                                <td style={{ verticalAlign: "top", maxWidth: "240px" }}>
+                                  <div style={{ fontWeight: 700, fontSize: "0.86rem", color: "var(--text-primary)" }}>
+                                    {order.customerName}
+                                  </div>
+                                  <div style={{ fontSize: "0.76rem", color: "var(--text-secondary)", marginTop: "3px", lineHeight: 1.35 }}>
+                                    {order.address || "Sin dirección"}
+                                  </div>
+                                </td>
+
+                                <td style={{ verticalAlign: "top", maxWidth: "220px" }}>
+                                  <div style={{ fontWeight: 700, fontSize: "0.88rem", color: "var(--primary)" }}>
+                                    ${order.total.toFixed(2)}
+                                  </div>
+                                  <div style={{ fontSize: "0.74rem", color: "var(--text-muted)", marginTop: "3px", lineHeight: 1.35 }}>
+                                    {orderItems || "Sin artículos"}
+                                  </div>
+                                </td>
+
+                                <td style={{ verticalAlign: "top" }}>
+                                  {order.tipoEntrega !== "a_domicilio" ? (
+                                    <span style={{ fontSize: "0.75rem", color: "var(--text-muted)" }}>
+                                      No requiere repartidor
+                                    </span>
+                                  ) : isDeliveryCanceled ? (
+                                    <div style={{ display: "flex", flexDirection: "column", gap: "3px" }}>
+                                      <span
+                                        style={{
+                                          display: "inline-flex",
+                                          alignItems: "center",
+                                          gap: "5px",
+                                          fontSize: "0.73rem",
+                                          fontWeight: 700,
+                                          padding: "3px 8px",
+                                          borderRadius: "999px",
+                                          background: "rgba(239, 68, 68, 0.1)",
+                                          color: "#dc2626",
+                                          width: "fit-content"
+                                        }}
+                                      >
+                                        <XCircle size={13} />
+                                        Pedido cancelado
+                                      </span>
+                                      {resolvedDriverName && (
+                                        <span style={{ fontSize: "0.72rem", color: "var(--text-muted)" }}>
+                                          Repartidor: {resolvedDriverName}
+                                        </span>
+                                      )}
+                                    </div>
+                                  ) : isTakenByDriver ? (
+                                    <div style={{ display: "flex", flexDirection: "column", gap: "3px" }}>
+                                      <span
+                                        style={{
+                                          display: "inline-flex",
+                                          alignItems: "center",
+                                          gap: "5px",
+                                          fontSize: "0.73rem",
+                                          fontWeight: 700,
+                                          padding: "3px 8px",
+                                          borderRadius: "999px",
+                                          background: isDeliveryCompleted ? "rgba(16, 185, 129, 0.12)" : "rgba(37, 99, 235, 0.1)",
+                                          color: isDeliveryCompleted ? "#059669" : "#2563eb",
+                                          width: "fit-content"
+                                        }}
+                                      >
+                                        <Truck size={13} />
+                                        {isDeliveryCompleted ? "Entregado por repartidor" : "Tomado por repartidor"}
+                                      </span>
+                                      <span style={{ fontSize: "0.78rem", fontWeight: 600, color: "var(--text-primary)" }}>
+                                        {resolvedDriverName}
+                                      </span>
+                                    </div>
+                                  ) : matchedDelivery ? (
+                                    <span
+                                      style={{
+                                        display: "inline-flex",
+                                        alignItems: "center",
+                                        gap: "5px",
+                                        fontSize: "0.73rem",
+                                        fontWeight: 600,
+                                        padding: "3px 8px",
+                                        borderRadius: "999px",
+                                        background: "rgba(245, 158, 11, 0.12)",
+                                        color: "#b45309"
+                                      }}
+                                    >
+                                      <Clock size={13} />
+                                      Disponible para repartidores
+                                    </span>
+                                  ) : (
+                                    <span style={{ fontSize: "0.75rem", color: "var(--text-muted)" }}>
+                                      Sin enviar a reparto
+                                    </span>
+                                  )}
+                                </td>
+
+                                <td style={{ verticalAlign: "top" }} onClick={(e) => e.stopPropagation()}>
+                                  <select
+                                    value={order.status}
+                                    onChange={(e) => updateOrderStatus(order.id, e.target.value as Order["status"])}
+                                    className={styles.formInput}
+                                    style={{
+                                      padding: "4px 8px",
+                                      fontSize: "0.75rem",
+                                      height: "32px",
+                                      background: "var(--bg-secondary)",
+                                      border: "1px solid var(--border-color)",
+                                      color: order.status === "cancelada" ? "#dc2626" : "var(--text-primary)",
+                                      fontWeight: 600,
+                                      borderRadius: "6px",
+                                      minWidth: "130px"
+                                    }}
+                                  >
+                                    <option value="creada">Creada</option>
+                                    <option value="en_preparacion">En Preparación</option>
+                                    <option value="lista">Lista</option>
+                                    <option value="en_camino">En Camino</option>
+                                    <option value="entregada">Entregada</option>
+                                    <option value="cancelada">Cancelada</option>
+                                  </select>
+                                </td>
+
+                                <td style={{ verticalAlign: "top", textAlign: "right" }} onClick={(e) => e.stopPropagation()}>
+                                  <div style={{ display: "inline-flex", alignItems: "center", justifyContent: "flex-end", gap: "8px", flexWrap: "wrap" }}>
+                                    {(order.tipoEntrega === "a_domicilio" || Boolean(matchedDelivery) || Boolean(order.address)) && (
+                                      <button
+                                        type="button"
+                                        onClick={() =>
+                                          setRouteModalOrder({
+                                            order,
+                                            matchedDelivery: matchedDelivery || null,
+                                            driverName: resolvedDriverName
+                                          })
+                                        }
+                                        style={{
+                                          padding: "6px 10px",
+                                          background: "#ffffff",
+                                          color: "var(--text-primary)",
+                                          border: "1px solid var(--border-color)",
+                                          borderRadius: "6px",
+                                          fontSize: "0.74rem",
+                                          fontWeight: 600,
+                                          cursor: "pointer",
+                                          whiteSpace: "nowrap",
+                                          display: "inline-flex",
+                                          alignItems: "center",
+                                          gap: "5px"
+                                        }}
+                                      >
+                                        <MapPin size={13} style={{ color: "var(--primary)" }} />
+                                        Ver recorrido
+                                      </button>
+                                    )}
+                                    {order.tipoEntrega === "a_domicilio" &&
+                                    !isDeliveryCanceled &&
+                                    !isTakenByDriver &&
+                                    !matchedDelivery &&
+                                    (order.status === "creada" || order.status === "en_preparacion" || order.status === "lista") ? (
+                                      <button
+                                        type="button"
+                                        onClick={() => handleDispatchOrder(order)}
+                                        style={{
+                                          padding: "6px 12px",
+                                          background: "#F7340C",
+                                          color: "#ffffff",
+                                          border: "none",
+                                          borderRadius: "6px",
+                                          fontSize: "0.74rem",
+                                          fontWeight: 700,
+                                          cursor: "pointer",
+                                          whiteSpace: "nowrap"
+                                        }}
+                                      >
+                                        Enviar a Entrega
+                                      </button>
+                                    ) : (
+                                      <span style={{ fontSize: "0.74rem", color: "var(--text-muted)", fontWeight: 500 }}>
+                                        {isDeliveryCanceled
+                                          ? "Cancelado"
+                                          : isDeliveryCompleted
+                                            ? "Finalizado"
+                                            : isTakenByDriver
+                                              ? "En curso"
+                                              : matchedDelivery
+                                                ? "Publicado"
+                                                : ""}
+                                      </span>
+                                    )}
+                                  </div>
+                                </td>
+                              </tr>
+                            );
+                          })
+                        )}
+                      </tbody>
+                    </table>
+                  </div>
                 </div>
               </div>
-
-            </div>
-          )}
+            );
+          })()}
 
           {/* TAB 3: GESTIONAR CONDUCTORES */}
           {activeTab === "drivers" && (
@@ -7442,57 +8520,10 @@ export default function Dashboard() {
             </div>
           )}
 
-          {/* TAB 3.5: GESTIONAR ORDENES */}
+          {/* TAB 3.5: PUNTO DE VENTA (POS) */}
           {activeTab === "orders" && (
             <div className={styles.posContainer}>
-              
-              {/* Outer Sub-tabs */}
-              <div style={{ display: 'flex', gap: '10px', borderBottom: '1px solid var(--border-color)', paddingBottom: '10px', flexShrink: 0, flexWrap: 'wrap' }}>
-                <button
-                  type="button"
-                  onClick={() => setOrdersSubTab("pos")}
-                  style={{
-                    padding: '8px 16px',
-                    borderRadius: '8px',
-                    border: 'none',
-                    background: ordersSubTab === "pos" ? 'var(--primary)' : 'rgba(255,255,255,0.02)',
-                    color: ordersSubTab === "pos" ? 'white' : 'var(--text-secondary)',
-                    fontWeight: 600,
-                    cursor: 'pointer',
-                    fontSize: '0.82rem',
-                    transition: 'all 0.2s',
-                    display: 'flex',
-                    alignItems: 'center',
-                    gap: '6px'
-                  }}
-                >
-                  <Store size={15} /> Punto de Venta (POS)
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setOrdersSubTab("monitor")}
-                  style={{
-                    padding: '8px 16px',
-                    borderRadius: '8px',
-                    border: 'none',
-                    background: ordersSubTab === "monitor" ? 'var(--primary)' : 'rgba(255,255,255,0.02)',
-                    color: ordersSubTab === "monitor" ? 'white' : 'var(--text-secondary)',
-                    fontWeight: 600,
-                    cursor: 'pointer',
-                    fontSize: '0.82rem',
-                    transition: 'all 0.2s',
-                    display: 'flex',
-                    alignItems: 'center',
-                    gap: '6px'
-                  }}
-                >
-                  <ClipboardList size={15} /> Monitoreo y Mapa
-                </button>
-              </div>
-
-              {/* POS Sub-tab View */}
-              {ordersSubTab === "pos" ? (
-                <div className={styles.posMainGrid}>
+              <div className={styles.posMainGrid}>
                   {/* Left Side: Product Selector & Checkout Tab Content */}
                   <div className={`glass-panel ${styles.posCatalogPanel}`}>
                     {/* Inner POS Sub-tabs */}
@@ -7514,7 +8545,7 @@ export default function Dashboard() {
                           gap: '6px'
                         }}
                       >
-                        🍕 Menú de Ventas
+                        Menú de Ventas
                       </button>
                       <button
                         type="button"
@@ -7541,7 +8572,7 @@ export default function Dashboard() {
                           opacity: orderSelectedProducts.length === 0 ? 0.4 : 1
                         }}
                       >
-                        📦 Cerrar la venta
+                        Cerrar la venta
                       </button>
                       {orderSelectedProducts.length > 0 && (
                         <button
@@ -7552,7 +8583,7 @@ export default function Dashboard() {
                             if (cartEl) cartEl.scrollIntoView({ behavior: "smooth" });
                           }}
                         >
-                          🛒 ({orderSelectedProducts.reduce((s, p) => s + p.quantity, 0)}) • ${finalOrderTotal.toFixed(2)}
+                          Carrito ({orderSelectedProducts.reduce((s, p) => s + p.quantity, 0)}) • ${finalOrderTotal.toFixed(2)}
                         </button>
                       )}
                     </div>
@@ -7595,15 +8626,7 @@ export default function Dashboard() {
                         </div>
 
                         {/* Products Grid list */}
-                        <div style={{
-                          flexGrow: 1,
-                          overflowY: 'auto',
-                          display: 'grid',
-                          gridTemplateColumns: 'repeat(auto-fill, minmax(160px, 1fr))',
-                          gap: '16px',
-                          paddingRight: '6px',
-                          minHeight: 0
-                        }}>
+                        <div className={styles.posCatalogGrid}>
                           {products
                             .filter(p => {
                               const matchSearch = p.name.toLowerCase().includes(productSearchQuery.toLowerCase()) ||
@@ -7614,17 +8637,31 @@ export default function Dashboard() {
                             })
                             .map(p => {
                               const firstPhoto = p.fotos && p.fotos[0];
-                              const qtyInCart = orderSelectedProducts.find(item => item.id === p.id)?.quantity || 0;
+                              const qtyInCart = orderSelectedProducts
+                                .filter(item => item.id === p.id)
+                                .reduce((sum, item) => sum + item.quantity, 0);
+                              const hasIngredients = Array.isArray(p.ingredientes) && p.ingredientes.length > 0;
                               return (
                                 <div
                                   key={p.id}
                                   onClick={() => {
+                                    if (hasIngredients) {
+                                      openPosIngredientModal(p, null);
+                                      return;
+                                    }
+                                    const simpleKey = buildCartKey(p.id, [], []);
                                     setOrderSelectedProducts((prev) => {
-                                      const existing = prev.find(item => item.id === p.id);
+                                      const existing = prev.find(
+                                        item => (item.cartKey || buildCartKey(item.id, item.removedIngredients, item.addedExtras)) === simpleKey
+                                      );
                                       if (existing) {
-                                        return prev.map(item => item.id === p.id ? { ...item, quantity: item.quantity + 1 } : item);
+                                        return prev.map(item =>
+                                          (item.cartKey || buildCartKey(item.id, item.removedIngredients, item.addedExtras)) === simpleKey
+                                            ? { ...item, quantity: item.quantity + 1 }
+                                            : item
+                                        );
                                       }
-                                      return [...prev, { id: p.id, name: p.name, quantity: 1, price: p.price }];
+                                      return [...prev, { id: p.id, cartKey: simpleKey, name: p.name, quantity: 1, price: p.price }];
                                     });
                                   }}
                                   style={{
@@ -7684,7 +8721,9 @@ export default function Dashboard() {
                                     </div>
                                     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: '4px' }}>
                                       <span style={{ fontSize: '0.85rem', fontWeight: 'bold', color: 'var(--success)' }}>${p.price.toFixed(2)}</span>
-                                      <span style={{ fontSize: '0.7rem', color: 'var(--primary)', fontWeight: 600 }}>Agregar +</span>
+                                      <span style={{ fontSize: '0.7rem', color: 'var(--primary)', fontWeight: 600 }}>
+                                        {hasIngredients ? 'Personalizar +' : 'Agregar +'}
+                                      </span>
                                     </div>
                                   </div>
                                 </div>
@@ -7890,7 +8929,7 @@ export default function Dashboard() {
                         ) : null}
 
                         {/* 3. Información del Cliente */}
-                        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '16px' }}>
+                        <div className={styles.mobileStackTwoCol}>
                           <div className={styles.formGroup}>
                             <label className={styles.inputLabel}>Nombre del Cliente *</label>
                             <input
@@ -7914,7 +8953,7 @@ export default function Dashboard() {
                           </div>
                         </div>
 
-                        <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "16px" }}>
+                        <div className={styles.mobileStackTwoCol}>
                           <div className={styles.formGroup}>
                             <label className={styles.inputLabel}>Sucursal de Origen *</label>
                             <select
@@ -7967,7 +9006,7 @@ export default function Dashboard() {
                                     fontSize: '0.8rem',
                                     lineHeight: '1.4'
                                   }}>
-                                    💡 <strong>Consejo:</strong> Asegúrate de hacer clic en una dirección de la lista desplegable de sugerencias de Mapbox para obtener las coordenadas y calcular la ruta.
+                                    <strong>Consejo:</strong> Asegúrate de hacer clic en una dirección de la lista desplegable de sugerencias de ubicación para obtener las coordenadas y calcular la ruta.
                                   </div>
                                 );
                               }
@@ -7983,7 +9022,7 @@ export default function Dashboard() {
                                     fontSize: '0.8rem',
                                     lineHeight: '1.4'
                                   }}>
-                                    ⚠️ <strong>Coordenadas faltantes:</strong> La sucursal seleccionada ("{selectedBranch.name}") no tiene asignada una ubicación geográfica. Edítala en la pestaña "Gestionar Sucursales" para configurar su dirección y poder calcular la ruta y costo de envío.
+                                    <strong>Coordenadas faltantes:</strong> La sucursal seleccionada ("{selectedBranch.name}") no tiene asignada una ubicación geográfica. Edítala en la pestaña "Sucursales" para configurar su dirección y poder calcular la ruta y costo de envío.
                                   </div>
                                 );
                               }
@@ -8077,59 +9116,101 @@ export default function Dashboard() {
                     {/* Cart Items List */}
                     <div style={{ flexGrow: 1, overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: '10px', paddingRight: '4px', minHeight: 0 }}>
                       {orderSelectedProducts.length > 0 ? (
-                        orderSelectedProducts.map((p, idx) => (
-                          <div key={idx} style={{
-                            display: 'flex',
-                            justifyContent: 'space-between',
-                            alignItems: 'center',
-                            padding: '8px 12px',
-                            background: '#f8fafc',
-                            borderRadius: '8px',
-                            border: '1px solid var(--border-color)',
-                            flexShrink: 0
-                          }}>
-                            <div>
-                              <div style={{ fontSize: '0.82rem', fontWeight: 600, color: 'var(--text-primary)' }}>{p.name}</div>
-                              <div style={{ fontSize: '0.72rem', color: 'var(--success)', fontWeight: 'bold' }}>${p.price.toFixed(2)} c/u</div>
-                            </div>
-                            <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                              <div style={{ display: 'flex', alignItems: 'center', background: '#ffffff', borderRadius: '6px', border: '1px solid var(--border-color)' }}>
+                        orderSelectedProducts.map((p, idx) => {
+                          const baseProd = products.find(pr => pr.id === p.id);
+                          const canCustomize = Boolean(baseProd);
+                          const hasMods =
+                            (p.removedIngredients && p.removedIngredients.length > 0) ||
+                            (p.addedExtras && p.addedExtras.length > 0);
+                          return (
+                            <div key={p.cartKey || `${p.id}-${idx}`} style={{
+                              display: 'flex',
+                              justifyContent: 'space-between',
+                              alignItems: 'center',
+                              gap: '8px',
+                              padding: '8px 12px',
+                              background: '#f8fafc',
+                              borderRadius: '8px',
+                              border: '1px solid var(--border-color)',
+                              flexShrink: 0
+                            }}>
+                              <div style={{ minWidth: 0, flex: 1 }}>
+                                <div style={{ fontSize: '0.82rem', fontWeight: 600, color: 'var(--text-primary)' }}>{p.name}</div>
+                                <div style={{ fontSize: '0.72rem', color: 'var(--success)', fontWeight: 'bold' }}>${p.price.toFixed(2)} c/u</div>
+                                {hasMods && (
+                                  <div style={{ fontSize: '0.7rem', color: 'var(--text-secondary)', marginTop: '3px', lineHeight: 1.3 }}>
+                                    {p.removedIngredients && p.removedIngredients.length > 0 && (
+                                      <span style={{ display: 'block', color: '#dc2626' }}>
+                                        Sin: {p.removedIngredients.join(', ')}
+                                      </span>
+                                    )}
+                                    {p.addedExtras && p.addedExtras.length > 0 && (
+                                      <span style={{ display: 'block', color: '#059669' }}>
+                                        Extras: {p.addedExtras.map(ex => ex.price > 0 ? `${ex.name} (+$${ex.price.toFixed(2)})` : ex.name).join(', ')}
+                                      </span>
+                                    )}
+                                  </div>
+                                )}
+                                {canCustomize && baseProd && (
+                                  <button
+                                    type="button"
+                                    onClick={() => openPosIngredientModal(baseProd, idx)}
+                                    style={{
+                                      marginTop: '4px',
+                                      background: 'transparent',
+                                      border: 'none',
+                                      padding: 0,
+                                      fontSize: '0.7rem',
+                                      fontWeight: 600,
+                                      color: 'var(--primary)',
+                                      cursor: 'pointer',
+                                      textDecoration: 'underline'
+                                    }}
+                                  >
+                                    Ingredientes
+                                  </button>
+                                )}
+                              </div>
+                              <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexShrink: 0 }}>
+                                <div style={{ display: 'flex', alignItems: 'center', background: '#ffffff', borderRadius: '6px', border: '1px solid var(--border-color)' }}>
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      setOrderSelectedProducts(prev => {
+                                        const existing = prev[idx];
+                                        if (existing && existing.quantity > 1) {
+                                          return prev.map((item, i) => i === idx ? { ...item, quantity: item.quantity - 1 } : item);
+                                        }
+                                        return prev.filter((_, i) => i !== idx);
+                                      });
+                                    }}
+                                    style={{ background: 'none', border: 'none', color: 'var(--text-primary)', padding: '4px 8px', cursor: 'pointer', fontSize: '0.8rem', fontWeight: 700 }}
+                                  >
+                                    -
+                                  </button>
+                                  <span style={{ fontSize: '0.8rem', fontWeight: 700, color: 'var(--text-primary)', padding: '0 6px' }}>{p.quantity}</span>
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      setOrderSelectedProducts(prev => prev.map((item, i) => i === idx ? { ...item, quantity: item.quantity + 1 } : item));
+                                    }}
+                                    style={{ background: 'none', border: 'none', color: 'var(--text-primary)', padding: '4px 8px', cursor: 'pointer', fontSize: '0.8rem', fontWeight: 700 }}
+                                  >
+                                    +
+                                  </button>
+                                </div>
                                 <button
                                   type="button"
-                                  onClick={() => {
-                                    setOrderSelectedProducts(prev => {
-                                      const existing = prev.find(item => item.id === p.id);
-                                      if (existing && existing.quantity > 1) {
-                                        return prev.map(item => item.id === p.id ? { ...item, quantity: item.quantity - 1 } : item);
-                                      }
-                                      return prev.filter(item => item.id !== p.id);
-                                    });
-                                  }}
-                                  style={{ background: 'none', border: 'none', color: 'var(--text-primary)', padding: '4px 8px', cursor: 'pointer', fontSize: '0.8rem', fontWeight: 700 }}
+                                  onClick={() => setOrderSelectedProducts(prev => prev.filter((_, i) => i !== idx))}
+                                  style={{ color: 'var(--danger)', background: 'none', border: 'none', cursor: 'pointer', padding: '4px', display: 'flex', alignItems: 'center' }}
+                                  aria-label="Quitar producto"
                                 >
-                                  -
-                                </button>
-                                <span style={{ fontSize: '0.8rem', fontWeight: 700, color: 'var(--text-primary)', padding: '0 6px' }}>{p.quantity}</span>
-                                <button
-                                  type="button"
-                                  onClick={() => {
-                                    setOrderSelectedProducts(prev => prev.map(item => item.id === p.id ? { ...item, quantity: item.quantity + 1 } : item));
-                                  }}
-                                  style={{ background: 'none', border: 'none', color: 'var(--text-primary)', padding: '4px 8px', cursor: 'pointer', fontSize: '0.8rem', fontWeight: 700 }}
-                                >
-                                  +
+                                  <X size={14} />
                                 </button>
                               </div>
-                              <button
-                                type="button"
-                                onClick={() => setOrderSelectedProducts(prev => prev.filter(item => item.id !== p.id))}
-                                style={{ color: 'var(--danger)', background: 'none', border: 'none', cursor: 'pointer', padding: '4px' }}
-                              >
-                                ✕
-                              </button>
                             </div>
-                          </div>
-                        ))
+                          );
+                        })
                       ) : (
                         <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', flexGrow: 1, gap: '10px', opacity: 0.4 }}>
                           <Package size={44} />
@@ -8189,190 +9270,7 @@ export default function Dashboard() {
                       )}
                     </div>
                   </div>
-                </div>
-              ) : (
-                /* MONITOR SUB-TAB VIEW (Live Orders list & Map tracking side-by-side) */
-                <div className={styles.monitorMainGrid}>
-                  {/* Orders List Table */}
-                  <div className={`glass-panel ${styles.listPanel}`} style={{ borderRadius: 'var(--radius-lg)', height: '100%', margin: 0, padding: '20px', display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
-                    <div className={styles.sectionHeader}>
-                      <h2 className={styles.sectionTitle}>Órdenes Recientes</h2>
-                      <span className={styles.badge} style={{ background: 'var(--primary-glow)', color: 'var(--primary)', fontSize: '0.85rem', padding: '4px 10px' }}>
-                        {orders.length} órdenes
-                      </span>
-                    </div>
-
-                    <div className={styles.tableWrapper} style={{ flexGrow: 1, overflowY: 'auto' }}>
-                      <table className={styles.table}>
-                        <thead>
-                          <tr>
-                            <th>ID</th>
-                            <th>Cliente</th>
-                            <th>Tipo / Sucursal</th>
-                            <th>Destino</th>
-                            <th>Repartidor</th>
-                            <th>Total / Detalle</th>
-                            <th>Estado</th>
-                            <th>Acción</th>
-                          </tr>
-                        </thead>
-                        <tbody>
-                          {orders.map((order) => {
-                            const branchName = branches.find(b => b.id === order.idSucursal)?.name || 'Sucursal';
-                            const itemsSummary = order.products.map(p => `${p.quantity}x ${p.name}`).join(', ');
-                            
-                            return (
-                              <tr 
-                                key={order.id}
-                                onClick={() => setSelectedOrderId(order.id)}
-                                style={{
-                                  cursor: 'pointer',
-                                  background: selectedOrderId === order.id ? 'rgba(247, 52, 12, 0.08)' : '',
-                                  transition: 'background 0.2s'
-                                }}
-                              >
-                                <td style={{ fontSize: '0.75rem', fontFamily: 'monospace' }}>{order.id.slice(-6)}</td>
-                                <td>
-                                  <div style={{ fontWeight: 600, color: 'var(--text-primary)' }}>{order.customerName}</div>
-                                  {order.phone && <div style={{ fontSize: '0.7rem', color: 'var(--text-muted)' }}>{order.phone}</div>}
-                                </td>
-                                <td>
-                                  <span className={styles.badge} style={{
-                                    fontSize: '0.68rem',
-                                    background: order.tipoEntrega === 'a_domicilio' ? 'var(--primary-glow)' : 'rgba(255,255,255,0.05)',
-                                    color: order.tipoEntrega === 'a_domicilio' ? 'var(--primary)' : 'var(--text-secondary)',
-                                    display: 'inline-block',
-                                    marginBottom: '2px',
-                                    padding: '2px 6px'
-                                  }}>
-                                    {order.tipoEntrega === 'a_domicilio' ? 'A domicilio' :
-                                     order.tipoEntrega === 'para_comer_aqui' ? 'Comer aquí' :
-                                     order.tipoEntrega === 'para_llevar' ? 'Para llevar' :
-                                     order.tipoEntrega === 'para_recoger' ? 'Recoger' :
-                                     order.tipoEntrega === 'por_app' ? 'Por App' : 'A domicilio'}
-                                  </span>
-                                  <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>{branchName}</div>
-                                </td>
-                                <td style={{ fontSize: '0.8rem' }} title={order.address}>
-                                  {order.tipoEntrega === 'a_domicilio' ? (
-                                    order.address.length > 18 ? order.address.slice(0, 18) + '...' : order.address
-                                  ) : (
-                                    <span style={{ color: 'var(--text-muted)', fontStyle: 'italic' }}>Consumo local</span>
-                                  )}
-                                </td>
-                                <td>
-                                  {order.tipoEntrega === 'a_domicilio' ? (
-                                    <select
-                                      className={styles.formInput}
-                                      style={{
-                                        padding: '4px 6px',
-                                        fontSize: '0.75rem',
-                                        height: 'auto',
-                                        width: '110px',
-                                        borderRadius: '6px',
-                                        background: 'var(--bg-secondary)',
-                                        border: '1px solid var(--border-color)',
-                                        color: 'var(--text-primary)',
-                                        cursor: 'pointer'
-                                      }}
-                                      value={order.repartidorId || ""}
-                                      onChange={(e) => updateOrderDriver(order.id, e.target.value || null)}
-                                    >
-                                      <option value="">Sin Asignar</option>
-                                      {personnel.filter(p => p.role === "Repartidor").map(d => (
-                                        <option key={d.id} value={d.id}>{d.name}</option>
-                                      ))}
-                                    </select>
-                                  ) : (
-                                    <span style={{ fontSize: '0.75rem', color: 'var(--text-muted)', fontStyle: 'italic' }}>N/A</span>
-                                  )}
-                                </td>
-                                <td>
-                                  <div style={{ fontWeight: 'bold', color: 'var(--primary)' }}>${order.total}</div>
-                                  <div style={{ fontSize: '0.7rem', color: 'var(--text-muted)', maxWidth: '100px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title={itemsSummary}>
-                                    {itemsSummary}
-                                  </div>
-                                </td>
-                                <td>
-                                  <select
-                                    className={styles.formInput}
-                                    style={{
-                                      padding: '4px 8px',
-                                      fontSize: '0.75rem',
-                                      height: 'auto',
-                                      width: 'auto',
-                                      borderRadius: '6px',
-                                      background: 'var(--bg-secondary)',
-                                      border: '1px solid var(--border-color)',
-                                      color: 'var(--text-primary)',
-                                      cursor: 'pointer'
-                                    }}
-                                    value={order.status}
-                                    onChange={(e) => updateOrderStatus(order.id, e.target.value as Order['status'])}
-                                  >
-                                    <option value="creada">Creada</option>
-                                    <option value="en_preparacion">En Preparación</option>
-                                    <option value="lista">Lista (Despacho)</option>
-                                    <option value="en_camino">En Camino</option>
-                                    <option value="entregada">Entregada</option>
-                                    <option value="cancelada">Cancelada</option>
-                                  </select>
-                                </td>
-                                <td>
-                                  <div style={{ display: 'flex', gap: '4px' }}>
-                                    {(order.status === 'lista' || order.status === 'creada' || order.status === 'en_preparacion') && (
-                                      <button
-                                        onClick={() => handleDispatchOrder(order)}
-                                        className={styles.formBtn}
-                                        style={{
-                                          padding: '4px 8px',
-                                          margin: 0,
-                                          height: 'auto',
-                                          width: 'auto',
-                                          fontSize: '0.72rem',
-                                          background: 'var(--success)',
-                                          color: 'white',
-                                          fontWeight: 600,
-                                          border: 'none',
-                                          borderRadius: '4px',
-                                          boxShadow: 'none'
-                                        }}
-                                        title="Crear envío y despachar a delivery"
-                                      >
-                                        Despachar
-                                      </button>
-                                    )}
-                                    <button
-                                      className={`${styles.actionBtn} ${styles.btnDanger}`}
-                                      onClick={() => removeOrder(order.id)}
-                                      style={{ padding: '4px', width: 'fit-content' }}
-                                    >
-                                      <Trash2 size={14} />
-                                    </button>
-                                  </div>
-                                </td>
-                              </tr>
-                            );
-                          })}
-                          {orders.length === 0 && (
-                            <tr>
-                              <td colSpan={8} style={{ textAlign: 'center', padding: '30px', color: 'var(--text-muted)' }}>
-                                No hay órdenes registradas.
-                              </td>
-                            </tr>
-                          )}
-                        </tbody>
-                      </table>
-                    </div>
-                  </div>
-
-                  {/* Map Panel widget right side */}
-                  <div className="glass-panel" style={{ position: "relative", height: "100%", borderRadius: "var(--radius-lg)", overflow: "hidden", border: "1px solid var(--border-color)" }}>
-                    <MapContainer selectedOrderId={selectedOrderId} />
-                  </div>
-                </div>
-              )}
-
+              </div>
             </div>
           )}
 
@@ -8407,7 +9305,7 @@ export default function Dashboard() {
                       <label className={styles.inputLabel}>Correo Electrónico *</label>
                       <input 
                         type="email" 
-                        placeholder="gaby@pideloseguro.com" 
+                        placeholder="usuario@negocio.com" 
                         value={newStaffEmail}
                         onChange={(e) => setNewStaffEmail(e.target.value)}
                         className={styles.formInput}
@@ -8417,21 +9315,10 @@ export default function Dashboard() {
                     </div>
 
                     <div className={styles.formGroup}>
-                      <label className={styles.inputLabel}>Teléfono (Opcional)</label>
-                      <input 
-                        type="text" 
-                        placeholder="Ej. 5512345678" 
-                        value={newStaffPhone}
-                        onChange={(e) => setNewStaffPhone(e.target.value)}
-                        className={styles.formInput}
-                        disabled={staffIsLoading}
-                      />
-                    </div>
-
-                    <div className={styles.formGroup}>
-                      <label className={styles.inputLabel}>Contraseña *</label>
+                      <label className={styles.inputLabel}>Contraseña (mín. 6 caracteres) *</label>
                       <input 
                         type="password" 
+                        minLength={6}
                         placeholder="••••••••" 
                         value={newStaffPassword}
                         onChange={(e) => setNewStaffPassword(e.target.value)}
@@ -8444,14 +9331,17 @@ export default function Dashboard() {
                     <div className={styles.formGroup}>
                       <label className={styles.inputLabel}>Empresa Perteneciente *</label>
                       <select
-                        value={newStaffCompanyId}
+                        value={newStaffCompanyId || currentCompanyId}
                         onChange={(e) => setNewStaffCompanyId(e.target.value)}
                         className={styles.formInput}
                         style={{ color: "var(--text-primary)" }}
                         required
-                        disabled={staffIsLoading}
+                        disabled={staffIsLoading || (!isSuperAdmin && Boolean(currentCompanyId))}
                       >
-                        {superAdminCompanies.map((comp, idx) => (
+                        {(!isSuperAdmin && currentCompanyId
+                          ? superAdminCompanies.filter(c => String(c.idEmpresa) === String(currentCompanyId))
+                          : superAdminCompanies
+                        ).map((comp, idx) => (
                           <option key={`${comp.idEmpresa}-${idx}`} value={comp.idEmpresa}>
                             {comp.Nombre_Empresa || comp.NombreEmpresa}
                           </option>
@@ -8460,20 +9350,20 @@ export default function Dashboard() {
                     </div>
 
                     <div className={styles.formGroup}>
-                      <label className={styles.inputLabel}>Rol Asignado</label>
+                      <label className={styles.inputLabel}>Rol Asignado *</label>
                       <select
-                        value={newStaffRole}
+                        value={newStaffRole === "Dueño" ? "Dueño" : "Personal"}
                         onChange={(e) => setNewStaffRole(e.target.value)}
                         className={styles.formInput}
                         style={{ color: "var(--text-primary)" }}
                         disabled={staffIsLoading}
                       >
-                        <option value="Dispatcher">Despachador</option>
-                        <option value="Soporte">Soporte</option>
-                        <option value="Administrador">Administrador</option>
-                        <option value="Mesero">Mesero</option>
-                        <option value="Repartidor">Repartidor</option>
+                        <option value="Personal">Personal</option>
+                        <option value="Dueño">Dueño</option>
                       </select>
+                      <span style={{ fontSize: "0.7rem", color: "var(--text-muted)", marginTop: "4px", display: "block" }}>
+                        Cuenta autenticada con acceso estándar al panel del negocio.
+                      </span>
                     </div>
 
                     <div className={styles.formGroup}>
@@ -8559,110 +9449,8 @@ export default function Dashboard() {
                       )}
                     </div>
 
-                    {newStaffRole === "Repartidor" && (
-                      <div style={{ display: 'flex', flexDirection: 'column', gap: '10px', padding: '12px', background: 'rgba(255,255,255,0.01)', borderRadius: 'var(--radius-md)', border: '1px dashed var(--border-color)', marginTop: '4px', marginBottom: '4px' }}>
-                        <h4 style={{ margin: 0, fontSize: '0.85rem', color: 'var(--text-primary)', fontWeight: 600 }}>Vehículo de Reparto</h4>
-                        
-                          <div className={styles.formGroup}>
-                            <label className={styles.inputLabel} style={{ fontSize: "0.68rem" }}>Tipo</label>
-                            <select
-                              value={newStaffVehicle}
-                              onChange={(e) => setNewStaffVehicle(e.target.value as any)}
-                              className={styles.formInput}
-                              disabled={staffIsLoading}
-                              style={{ color: "var(--text-primary)", padding: "8px" }}
-                            >
-                              <option value="Motocicleta">Motocicleta</option>
-                              <option value="Bicicleta">Bicicleta</option>
-                              <option value="Automóvil">Automóvil</option>
-                              <option value="Van">Van</option>
-                            </select>
-                          </div>
-
-                          <div className={styles.formGroup}>
-                            <label className={styles.inputLabel} style={{ fontSize: "0.68rem" }}>Modelo</label>
-                            <input
-                              type="text"
-                              placeholder="Honda 150"
-                              value={newStaffVehicleModel}
-                              onChange={(e) => setNewStaffVehicleModel(e.target.value)}
-                              className={styles.formInput}
-                              style={{ padding: "8px" }}
-                              disabled={staffIsLoading}
-                            />
-                          </div>
-
-                        <div className={styles.formGroup}>
-                          <label className={styles.inputLabel} style={{ fontSize: "0.68rem" }}>Placas</label>
-                          <input
-                            type="text"
-                            placeholder="Ej. 12ABC3"
-                            value={newStaffVehiclePlates}
-                            onChange={(e) => setNewStaffVehiclePlates(e.target.value)}
-                            className={styles.formInput}
-                            style={{ padding: "8px" }}
-                            disabled={staffIsLoading}
-                          />
-                        </div>
-
-                        <div className={styles.formGroup}>
-                          <label className={styles.inputLabel} style={{ fontSize: "0.68rem" }}>Fotos (Máx 5)</label>
-                          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(5, 1fr)', gap: '4px', marginTop: '4px' }}>
-                            {Array.from({ length: 5 }).map((_, idx) => {
-                              const preview = newStaffVehiclePhotoPreviews[idx];
-                              if (preview) {
-                                return (
-                                  <div key={idx} style={{ position: 'relative', width: '100%', paddingBottom: '100%', borderRadius: '4px', overflow: 'hidden', border: '1px solid rgba(255,255,255,0.1)', background: 'rgba(255,255,255,0.02)' }}>
-                                    <img src={preview} alt={`Vehiculo preview ${idx + 1}`} style={{ position: 'absolute', top: 0, left: 0, width: '100%', height: '100%', objectFit: 'cover' }} />
-                                    <button
-                                      type="button"
-                                      onClick={() => handleRemoveStaffVehiclePhotoPreview(idx)}
-                                      style={{ position: 'absolute', top: 2, right: 2, background: 'rgba(239, 68, 68, 0.9)', border: 'none', color: 'white', borderRadius: '50%', width: '14px', height: '14px', fontSize: '7px', display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer', padding: 0, zIndex: 3 }}
-                                      disabled={staffIsLoading}
-                                    >
-                                      ✕
-                                    </button>
-                                  </div>
-                                );
-                              } else {
-                                return (
-                                  <div 
-                                    key={idx} 
-                                    style={{ 
-                                      position: 'relative', 
-                                      width: '100%', 
-                                      paddingBottom: '100%', 
-                                      borderRadius: '4px', 
-                                      border: '1px dashed rgba(255, 255, 255, 0.12)',
-                                      background: 'rgba(255, 255, 255, 0.01)',
-                                      display: 'flex',
-                                      alignItems: 'center',
-                                      justifyContent: 'center',
-                                      cursor: 'pointer'
-                                    }}
-                                  >
-                                    <input 
-                                      type="file" 
-                                      accept="image/*" 
-                                      onChange={handleStaffVehiclePhotosUpload}
-                                      style={{ position: 'absolute', top: 0, left: 0, width: '100%', height: '100%', opacity: 0, cursor: 'pointer', zIndex: 2 }}
-                                      disabled={staffIsLoading}
-                                    />
-                                    <div style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: '1px', color: 'var(--text-muted)' }}>
-                                      <span style={{ fontSize: '0.8rem', color: 'var(--text-secondary)' }}>+</span>
-                                      <span style={{ fontSize: '0.45rem' }}>Subir</span>
-                                    </div>
-                                  </div>
-                                );
-                              }
-                            })}
-                          </div>
-                        </div>
-                      </div>
-                    )}
-
                     <button type="submit" className={styles.formBtn} style={{ marginTop: "12px", padding: "12px" }} disabled={staffIsLoading}>
-                      {staffIsLoading ? "Registrando..." : "Guardar Operador"}
+                      {staffIsLoading ? "Registrando..." : "Guardar Usuario"}
                     </button>
                   </form>
                 </div>
@@ -8682,8 +9470,7 @@ export default function Dashboard() {
                       <tr>
                         <th>Usuario</th>
                         <th>Email</th>
-                        <th>Teléfono</th>
-                        <th>Rol / Vehículo</th>
+                        <th>Rol</th>
                         <th>Sucursales Vinculadas</th>
                         <th>Turno</th>
                         <th>Estado</th>
@@ -8726,24 +9513,17 @@ export default function Dashboard() {
                             </div>
                           </td>
                           <td>{staff.email}</td>
-                          <td>{staff.phone || "-"}</td>
                           <td>
-                            <div>
-                              <span style={{ 
-                                padding: "2px 6px", 
-                                borderRadius: "4px", 
-                                fontSize: "0.75rem",
-                                background: staff.role === "Administrador" ? "var(--primary-glow)" : "rgba(255,255,255,0.03)",
-                                color: staff.role === "Administrador" ? "var(--primary)" : "var(--text-secondary)"
-                              }}>
-                                {staff.role}
-                              </span>
-                              {staff.role === "Repartidor" && staff.vehicle && (
-                                <div style={{ fontSize: "0.7rem", color: "var(--text-muted)", marginTop: "4px" }}>
-                                  {staff.vehicle} {staff.modelo ? `(${staff.modelo})` : ""} {staff.placas ? `• ${staff.placas}` : ""}
-                                </div>
-                              )}
-                            </div>
+                            <span style={{ 
+                              padding: "2px 6px", 
+                              borderRadius: "4px", 
+                              fontSize: "0.75rem",
+                              fontWeight: 600,
+                              background: staff.role === "Dueño" || staff.role === "Administrador" ? "var(--primary-glow)" : "rgba(0,0,0,0.04)",
+                              color: staff.role === "Dueño" || staff.role === "Administrador" ? "var(--primary)" : "var(--text-secondary)"
+                            }}>
+                              {staff.role}
+                            </span>
                           </td>
                           <td>
                             <div style={{ display: 'flex', flexWrap: 'wrap', gap: '4px', maxWidth: '150px' }}>
@@ -9065,6 +9845,168 @@ export default function Dashboard() {
                       />
                     </div>
 
+                    {/* Subcategoría: Ingredientes (jsonb en products.ingredientes) */}
+                    <div
+                      style={{
+                        border: '1px solid var(--border-color)',
+                        borderRadius: 'var(--radius-md)',
+                        padding: '12px',
+                        background: 'rgba(0,0,0,0.015)',
+                        display: 'flex',
+                        flexDirection: 'column',
+                        gap: '10px',
+                        width: '100%',
+                        boxSizing: 'border-box',
+                        overflow: 'hidden'
+                      }}
+                    >
+                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                        <label className={styles.inputLabel} style={{ margin: 0 }}>
+                          Subcategoría: Ingredientes ({newProductIngredients.length})
+                        </label>
+                      </div>
+                      <span style={{ fontSize: '0.71rem', color: 'var(--text-muted)', lineHeight: 1.35 }}>
+                        Define los ingredientes incluidos o extras opcionales para personalizar este producto en Punto de Venta.
+                      </span>
+
+                      <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', width: '100%' }}>
+                        <input
+                          type="text"
+                          placeholder="Ej. Cebolla, Queso extra, Tocino..."
+                          className={styles.formInput}
+                          value={ingInputName}
+                          onChange={(e) => setIngInputName(e.target.value)}
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter') {
+                              e.preventDefault();
+                              handleAddIngredientToProductForm();
+                            }
+                          }}
+                          disabled={productUploadingPhotos}
+                          style={{ width: '100%', minWidth: 0, boxSizing: 'border-box' }}
+                        />
+                        <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) minmax(0, 1.15fr)', gap: '8px', width: '100%' }}>
+                          <input
+                            type="number"
+                            min="0"
+                            step="any"
+                            placeholder="Precio extra ($0)"
+                            className={styles.formInput}
+                            value={ingInputPrice}
+                            onChange={(e) => setIngInputPrice(e.target.value)}
+                            disabled={productUploadingPhotos}
+                            style={{ width: '100%', minWidth: 0, boxSizing: 'border-box', padding: '9px 10px' }}
+                          />
+                          <select
+                            className={styles.formInput}
+                            value={ingInputIncluded ? 'included' : 'optional'}
+                            onChange={(e) => setIngInputIncluded(e.target.value === 'included')}
+                            disabled={productUploadingPhotos}
+                            style={{ color: 'var(--text-primary)', width: '100%', minWidth: 0, boxSizing: 'border-box', padding: '9px 10px' }}
+                          >
+                            <option value="included">Incluido base</option>
+                            <option value="optional">Extra opcional</option>
+                          </select>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={handleAddIngredientToProductForm}
+                          disabled={productUploadingPhotos || !ingInputName.trim()}
+                          style={{
+                            padding: '7px 12px',
+                            borderRadius: 'var(--radius-sm)',
+                            border: '1px solid var(--border-color)',
+                            background: ingInputName.trim() ? '#000000' : '#f1f5f9',
+                            color: ingInputName.trim() ? '#ffffff' : 'var(--text-muted)',
+                            fontSize: '0.76rem',
+                            fontWeight: 600,
+                            cursor: ingInputName.trim() ? 'pointer' : 'not-allowed',
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                            justifyContent: 'center',
+                            gap: '5px'
+                          }}
+                        >
+                          <Plus size={14} /> Agregar Ingrediente
+                        </button>
+                      </div>
+
+                      {newProductIngredients.length > 0 && (
+                        <div style={{ display: 'flex', flexDirection: 'column', gap: '6px', maxHeight: '160px', overflowY: 'auto' }}>
+                          {newProductIngredients.map((ing) => (
+                            <div
+                              key={ing.id}
+                              style={{
+                                display: 'flex',
+                                justifyContent: 'space-between',
+                                alignItems: 'center',
+                                gap: '8px',
+                                padding: '6px 10px',
+                                borderRadius: '6px',
+                                background: '#ffffff',
+                                border: '1px solid var(--border-color)',
+                                fontSize: '0.76rem'
+                              }}
+                            >
+                              <div style={{ minWidth: 0, flex: 1 }}>
+                                <div style={{ fontWeight: 600, color: 'var(--text-primary)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                                  {ing.name}
+                                </div>
+                                <div style={{ fontSize: '0.68rem', color: 'var(--text-muted)' }}>
+                                  {ing.includedByDefault ? 'Incluido base' : 'Extra opcional'}
+                                  {ing.extraPrice > 0 ? ` • +$${ing.extraPrice.toFixed(2)} extra` : ' • Sin costo extra'}
+                                </div>
+                              </div>
+                              <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexShrink: 0 }}>
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    setNewProductIngredients((prev) =>
+                                      prev.map((item) =>
+                                        item.id === ing.id
+                                          ? { ...item, includedByDefault: !item.includedByDefault }
+                                          : item
+                                      )
+                                    )
+                                  }
+                                  style={{
+                                    padding: '3px 7px',
+                                    borderRadius: '4px',
+                                    border: '1px solid var(--border-color)',
+                                    background: ing.includedByDefault ? 'rgba(16, 185, 129, 0.1)' : 'rgba(247, 52, 12, 0.08)',
+                                    color: ing.includedByDefault ? '#059669' : 'var(--primary)',
+                                    fontSize: '0.66rem',
+                                    fontWeight: 700,
+                                    cursor: 'pointer'
+                                  }}
+                                >
+                                  {ing.includedByDefault ? 'Base' : 'Opcional'}
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    setNewProductIngredients((prev) => prev.filter((item) => item.id !== ing.id))
+                                  }
+                                  style={{
+                                    background: 'transparent',
+                                    border: 'none',
+                                    color: 'var(--danger)',
+                                    cursor: 'pointer',
+                                    padding: '2px',
+                                    display: 'flex',
+                                    alignItems: 'center'
+                                  }}
+                                  aria-label="Eliminar ingrediente"
+                                >
+                                  <X size={14} />
+                                </button>
+                              </div>
+                            </div>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+
                     {/* Sucursales Affiliation */}
                     <div className={styles.formGroup}>
                       <label className={styles.inputLabel}>Sucursales Afiliadas</label>
@@ -9121,7 +10063,7 @@ export default function Dashboard() {
                                   style={{ position: 'absolute', top: 2, right: 2, background: 'rgba(239, 68, 68, 0.9)', border: 'none', color: 'white', borderRadius: '50%', width: '16px', height: '16px', fontSize: '8px', display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer', padding: 0, zIndex: 3 }}
                                   disabled={productUploadingPhotos}
                                 >
-                                  ✕
+                                  <X size={10} />
                                 </button>
                               </div>
                             );
@@ -9235,9 +10177,14 @@ export default function Dashboard() {
                                 )}
                                 <div>
                                   <div style={{ fontWeight: 600, color: 'var(--text-primary)' }}>{prod.name}</div>
-                                  <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)', maxWidth: '200px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                                  <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)', maxWidth: '220px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                                     {prod.description || 'Sin descripción'}
                                   </div>
+                                  {prod.ingredientes && prod.ingredientes.length > 0 && (
+                                    <div style={{ fontSize: '0.68rem', color: 'var(--primary)', fontWeight: 600, marginTop: '2px' }}>
+                                      {prod.ingredientes.length} {prod.ingredientes.length === 1 ? 'ingrediente' : 'ingredientes'}: {prod.ingredientes.map(i => i.name).join(', ')}
+                                    </div>
+                                  )}
                                 </div>
                               </div>
                             </td>
@@ -9382,7 +10329,7 @@ export default function Dashboard() {
                               onMouseEnter={(e) => e.currentTarget.style.background = '#f1f5f9'}
                               onMouseLeave={(e) => e.currentTarget.style.background = ''}
                             >
-                              📍 {s.place_name}
+                              {s.place_name}
                             </li>
                           ))}
                         </ul>
@@ -9431,7 +10378,7 @@ export default function Dashboard() {
                               }}
                               disabled={branchUploadingPhotos}
                             >
-                              ✕
+                              <X size={12} />
                             </button>
                           )}
                         </div>
@@ -9487,8 +10434,8 @@ export default function Dashboard() {
                       
                       <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', maxHeight: '200px', overflowY: 'auto', paddingRight: '4px', marginBottom: '10px' }}>
                         {newBranchRates.map((rate, idx) => (
-                          <div key={idx} style={{ display: 'flex', gap: '6px', alignItems: 'center' }}>
-                            <div style={{ flex: 1, display: 'flex', gap: '4px', alignItems: 'center' }}>
+                          <div key={idx} style={{ display: 'flex', gap: '6px', alignItems: 'center', flexWrap: 'wrap' }}>
+                            <div style={{ flex: 1, minWidth: '150px', display: 'flex', gap: '4px', alignItems: 'center' }}>
                               <input 
                                 type="number" 
                                 step="any"
@@ -9634,7 +10581,7 @@ export default function Dashboard() {
                                   }}
                                   disabled={branchUploadingPhotos}
                                 >
-                                  ✕
+                                  <X size={12} />
                                 </button>
                               </div>
                             );
@@ -10256,34 +11203,20 @@ export default function Dashboard() {
                       </div>
                     </div>
 
-                    <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "16px" }}>
-                      <div className={styles.formGroup}>
-                        <label className={styles.inputLabel}>URL Identificador Único (Slug) *</label>
-                        <div style={{ display: "flex", gap: "8px" }}>
-                          <span style={{ display: "flex", alignItems: "center", padding: "0 10px", background: "rgba(255,255,255,0.04)", border: "1px solid var(--border-color)", borderRadius: "var(--radius-md) 0 0 var(--radius-md)", fontSize: "0.75rem", color: "var(--text-muted)", borderRight: "none" }}>
-                            pideloseguro.com/
-                          </span>
-                          <input 
-                            type="text" 
-                            placeholder="mi-negocio-express" 
-                            value={newCompUrl}
-                            onChange={(e) => setNewCompUrl(slugify(e.target.value))}
-                            className={styles.formInput}
-                            style={{ borderRadius: "0 var(--radius-md) var(--radius-md) 0", flexGrow: 1 }}
-                            required
-                            disabled={compIsLoading}
-                          />
-                        </div>
-                      </div>
-
-                      <div className={styles.formGroup}>
-                        <label className={styles.inputLabel}>Dirección de la Empresa</label>
+                    <div className={styles.formGroup}>
+                      <label className={styles.inputLabel}>URL Identificador Único (Slug) *</label>
+                      <div style={{ display: "flex", gap: "8px" }}>
+                        <span style={{ display: "flex", alignItems: "center", padding: "0 10px", background: "rgba(255,255,255,0.04)", border: "1px solid var(--border-color)", borderRadius: "var(--radius-md) 0 0 var(--radius-md)", fontSize: "0.75rem", color: "var(--text-muted)", borderRight: "none" }}>
+                          pideloseguro.com/
+                        </span>
                         <input 
                           type="text" 
-                          placeholder="Ej. Av. de la Reforma 222, Juárez, CDMX" 
-                          value={newCompAddress}
-                          onChange={(e) => setNewCompAddress(e.target.value)}
+                          placeholder="mi-negocio-express" 
+                          value={newCompUrl}
+                          onChange={(e) => setNewCompUrl(slugify(e.target.value))}
                           className={styles.formInput}
+                          style={{ borderRadius: "0 var(--radius-md) var(--radius-md) 0", flexGrow: 1 }}
+                          required
                           disabled={compIsLoading}
                         />
                       </div>
@@ -10322,7 +11255,7 @@ export default function Dashboard() {
                             textAlign: "left"
                           }}
                         >
-                          📅 Pago Mensual Fijo
+                          Pago Mensual Fijo
                           <div style={{ fontSize: "0.7rem", fontWeight: 400, color: "var(--text-secondary)", marginTop: "2px" }}>
                             Cuota fija mensual por uso de la plataforma
                           </div>
@@ -10342,7 +11275,7 @@ export default function Dashboard() {
                             textAlign: "left"
                           }}
                         >
-                          📦 Porcentaje por cada Entrega
+                          Porcentaje por cada Entrega
                           <div style={{ fontSize: "0.7rem", fontWeight: 400, color: "var(--text-secondary)", marginTop: "2px" }}>
                             Comisión porcentual por cada pedido entregado
                           </div>
@@ -10401,7 +11334,7 @@ export default function Dashboard() {
                             Usuarios Administradores ({newCompUsers.length}/3)
                           </h4>
                           <p style={{ margin: "3px 0 0 0", fontSize: "0.74rem", color: "var(--text-muted)" }}>
-                            Cuentas autenticadas con acceso al panel. Se registran en Auth y en la tabla de usuarios sin cerrar tu sesión actual.
+                            Cuentas autenticadas con acceso al panel sin cerrar tu sesión actual.
                           </p>
                         </div>
                         <button
@@ -10544,6 +11477,124 @@ export default function Dashboard() {
                       </div>
                     </div>
 
+                    {/* Section: Optional Manual Sucursal */}
+                    <div style={{
+                      background: "rgba(0, 0, 0, 0.02)",
+                      border: adminAddSucursalEnabled ? "1.5px solid var(--primary)" : "1px solid var(--border-color)",
+                      borderRadius: "var(--radius-md)",
+                      padding: "16px",
+                      display: "flex",
+                      flexDirection: "column",
+                      gap: "14px",
+                      marginTop: "4px"
+                    }}>
+                      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "10px" }}>
+                        <div>
+                          <h4 style={{ margin: 0, fontSize: "0.92rem", fontWeight: 700, color: "var(--text-primary)", display: "flex", alignItems: "center", gap: "8px" }}>
+                            <Store size={16} style={{ color: "var(--primary)" }} />
+                            Añadir Sucursal Manualmente (Opcional)
+                          </h4>
+                          <p style={{ margin: "3px 0 0 0", fontSize: "0.74rem", color: "var(--text-muted)" }}>
+                            Si lo deseas, puedes registrar de una vez una sucursal con su ubicación, fotos y tarifas.
+                          </p>
+                        </div>
+                        <label style={{
+                          display: "inline-flex",
+                          alignItems: "center",
+                          gap: "8px",
+                          padding: "6px 12px",
+                          borderRadius: "var(--radius-sm)",
+                          background: adminAddSucursalEnabled ? "rgba(247, 52, 12, 0.08)" : "#ffffff",
+                          border: adminAddSucursalEnabled ? "1px solid rgba(247, 52, 12, 0.3)" : "1px solid var(--border-color)",
+                          color: adminAddSucursalEnabled ? "var(--primary)" : "var(--text-primary)",
+                          fontSize: "0.78rem",
+                          fontWeight: 600,
+                          cursor: "pointer"
+                        }}>
+                          <input
+                            type="checkbox"
+                            checked={adminAddSucursalEnabled}
+                            onChange={(e) => setAdminAddSucursalEnabled(e.target.checked)}
+                            disabled={compIsLoading}
+                          />
+                          {adminAddSucursalEnabled ? "Sucursal habilitada" : "Agregar sucursal (opcional)"}
+                        </label>
+                      </div>
+
+                      {adminAddSucursalEnabled && (
+                        <div style={{ display: "flex", flexDirection: "column", gap: "14px", paddingTop: "10px", borderTop: "1px solid var(--border-color)" }}>
+                          <div style={{ background: "rgba(0, 0, 0, 0.02)", padding: "16px", borderRadius: "var(--radius-md)", border: "1px solid var(--border-color)", display: "flex", flexDirection: "column", gap: "12px" }}>
+                            <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
+                              <Store size={18} style={{ color: "var(--primary)" }} />
+                              <h4 style={{ margin: 0, fontSize: "0.95rem", fontWeight: 700, color: "var(--text-primary)" }}>
+                                Datos Generales de la Sucursal
+                              </h4>
+                            </div>
+
+                            <div className={styles.mobileStackTwoCol} style={{ gap: "12px" }}>
+                              <div className={styles.formGroup}>
+                                <label className={styles.inputLabel} style={{ fontWeight: 600, color: "var(--text-primary)" }}>
+                                  Nombre de la Sucursal *
+                                </label>
+                                <input
+                                  type="text"
+                                  required={adminAddSucursalEnabled}
+                                  placeholder="Ej. Sucursal Matriz, San Juan Norte..."
+                                  value={adminSucursalNombre}
+                                  onChange={(e) => setAdminSucursalNombre(e.target.value)}
+                                  className={styles.formInput}
+                                  style={{ padding: "10px 12px" }}
+                                  disabled={compIsLoading}
+                                />
+                              </div>
+
+                              <div className={styles.formGroup}>
+                                <label className={styles.inputLabel} style={{ fontWeight: 600, color: "var(--text-primary)" }}>
+                                  Teléfono de la Sucursal (Opcional)
+                                </label>
+                                <input
+                                  type="text"
+                                  placeholder="Ej. +52 999 123 4567"
+                                  value={adminSucursalTelefono}
+                                  onChange={(e) => setAdminSucursalTelefono(e.target.value)}
+                                  className={styles.formInput}
+                                  style={{ padding: "10px 12px" }}
+                                  disabled={compIsLoading}
+                                />
+                              </div>
+                            </div>
+                          </div>
+
+                          {renderSucursalDetailsFields({
+                            disabled: compIsLoading,
+                            direccion: adminSucursalDireccion,
+                            setDireccion: setAdminSucursalDireccion,
+                            latitud: adminSucursalLatitud,
+                            setLatitud: setAdminSucursalLatitud,
+                            longitud: adminSucursalLongitud,
+                            setLongitud: setAdminSucursalLongitud,
+                            linkGoogleMaps: adminSucursalLinkGoogleMaps,
+                            setLinkGoogleMaps: setAdminSucursalLinkGoogleMaps,
+                            photoPreviews: adminSucursalPhotoPreviews,
+                            onPhotosSelected: handleAdminSucursalPhotosSelected,
+                            onRemovePhoto: handleRemoveAdminSucursalPhoto,
+                            tarifas: adminSucursalTarifas,
+                            onAddTarifaTier: handleAddAdminTarifaTier,
+                            onUpdateTarifaTier: handleUpdateAdminTarifaTier,
+                            onRemoveTarifaTier: handleRemoveAdminTarifaTier,
+                            kmExtraEnabled: adminSucursalKmExtraEnabled,
+                            setKmExtraEnabled: setAdminSucursalKmExtraEnabled,
+                            kmExtraPrecio: adminSucursalKmExtraPrecio,
+                            setKmExtraPrecio: setAdminSucursalKmExtraPrecio,
+                            showRawJson: adminSucursalShowRawJson,
+                            setShowRawJson: setAdminSucursalShowRawJson,
+                            rawJsonText: adminSucursalRawJsonText,
+                            setRawJsonText: setAdminSucursalRawJsonText
+                          })}
+                        </div>
+                      )}
+                    </div>
+
                     <div className={styles.formGroup} style={{ borderTop: "1px solid rgba(255,255,255,0.06)", paddingTop: "20px", marginTop: "10px" }}>
                       {editingCompany ? (
                         <>
@@ -10559,7 +11610,7 @@ export default function Dashboard() {
                       ) : (
                         <div style={{ background: "rgba(255,255,255,0.02)", border: "1px dashed var(--border-color)", padding: "14px", borderRadius: "var(--radius-md)" }}>
                           <span style={{ fontSize: "0.78rem", color: "var(--text-muted)", display: "flex", alignItems: "center", gap: "6px" }}>
-                            🔒 El sistema generará automáticamente un identificador de 8 caracteres con dígitos y caracteres especiales para esta empresa al momento de registrarla.
+                            El sistema generará automáticamente un identificador de 8 caracteres con dígitos y caracteres especiales para esta empresa al momento de registrarla.
                           </span>
                         </div>
                       )}
@@ -10773,7 +11824,7 @@ export default function Dashboard() {
                                   background: "var(--primary)",
                                   color: "#ffffff"
                                 }}>
-                                  ⚠️ Atención (Eliminar)
+                                  Atención (Eliminar)
                                 </span>
                               )}
                             </div>
@@ -10989,7 +12040,7 @@ export default function Dashboard() {
                     onMouseEnter={(e) => e.currentTarget.style.background = '#e2e8f0'}
                     onMouseLeave={(e) => e.currentTarget.style.background = '#f1f5f9'}
                   >
-                    ✕
+                    <X size={14} />
                   </button>
                 </div>
 
@@ -11062,7 +12113,7 @@ export default function Dashboard() {
                               onMouseEnter={(e) => e.currentTarget.style.background = '#f1f5f9'}
                               onMouseLeave={(e) => e.currentTarget.style.background = ''}
                             >
-                              📍 {s.place_name}
+                              {s.place_name}
                             </li>
                           ))}
                         </ul>
@@ -11141,7 +12192,7 @@ export default function Dashboard() {
                                 padding: '0 10px'
                               }}
                             >
-                              ✕
+                              <X size={12} />
                             </button>
                           )}
                         </div>
@@ -11308,7 +12359,7 @@ export default function Dashboard() {
                               fontWeight: 600
                             }}
                           >
-                            📍 Ver ubicación en Google Maps
+                            Ver ubicación en Google Maps
                           </a>
                         </div>
                       )}
@@ -11357,7 +12408,7 @@ export default function Dashboard() {
                                 gap: '6px'
                               }}
                             >
-                              <span style={{ color: 'var(--primary)' }}>📞</span> {phone}
+                              Tel: {phone}
                             </div>
                           ))}
                         </div>
@@ -11498,7 +12549,7 @@ export default function Dashboard() {
                     <CreditCard size={26} style={{ color: "var(--primary)" }} /> Pasarelas de Pago
                   </h2>
                   <p style={{ fontSize: "0.85rem", color: "var(--text-muted)", maxWidth: "600px" }}>
-                    Configura las claves API de tus pasarelas de pago. Cada empresa tiene sus propias credenciales independientes.
+                    Configura las credenciales de tus pasarelas de pago. Cada empresa tiene sus propios accesos independientes.
                   </p>
                 </div>
 
@@ -11515,7 +12566,7 @@ export default function Dashboard() {
                   boxShadow: "0 2px 8px rgba(0,0,0,0.04)"
                 }}>
                   <span style={{ fontSize: "0.8rem", fontWeight: 600, color: paymentMode === "test" ? "#f59e0b" : "var(--text-muted)" }}>
-                    🧪 Pruebas
+                    Pruebas
                   </span>
                   <button
                     type="button"
@@ -11547,7 +12598,7 @@ export default function Dashboard() {
                     }} />
                   </button>
                   <span style={{ fontSize: "0.8rem", fontWeight: 600, color: paymentMode === "production" ? "#059669" : "var(--text-muted)" }}>
-                    🚀 Producción
+                    Producción
                   </span>
                 </div>
               </div>
@@ -11650,7 +12701,7 @@ export default function Dashboard() {
                   <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "14px" }}>
                     <div className={styles.formGroup}>
                       <label className={styles.inputLabel} style={{ display: "flex", alignItems: "center", gap: "6px" }}>
-                        <Lock size={12} /> Public Key (Test)
+                        <Lock size={12} /> Llave Pública (Pruebas)
                       </label>
                       <div style={{ position: "relative" }}>
                         <input
@@ -11673,7 +12724,7 @@ export default function Dashboard() {
                     </div>
                     <div className={styles.formGroup}>
                       <label className={styles.inputLabel} style={{ display: "flex", alignItems: "center", gap: "6px" }}>
-                        <Lock size={12} /> Access Token (Test)
+                        <Lock size={12} /> Clave de Acceso (Pruebas)
                       </label>
                       <div style={{ position: "relative" }}>
                         <input
@@ -11706,7 +12757,7 @@ export default function Dashboard() {
                   <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "14px" }}>
                     <div className={styles.formGroup}>
                       <label className={styles.inputLabel} style={{ display: "flex", alignItems: "center", gap: "6px" }}>
-                        <Lock size={12} /> Public Key (Producción)
+                        <Lock size={12} /> Llave Pública (Producción)
                       </label>
                       <div style={{ position: "relative" }}>
                         <input
@@ -11729,7 +12780,7 @@ export default function Dashboard() {
                     </div>
                     <div className={styles.formGroup}>
                       <label className={styles.inputLabel} style={{ display: "flex", alignItems: "center", gap: "6px" }}>
-                        <Lock size={12} /> Access Token (Producción)
+                        <Lock size={12} /> Clave de Acceso (Producción)
                       </label>
                       <div style={{ position: "relative" }}>
                         <input
@@ -11826,7 +12877,7 @@ export default function Dashboard() {
                   </div>
                   <div className={styles.formGroup}>
                     <label className={styles.inputLabel} style={{ display: "flex", alignItems: "center", gap: "6px" }}>
-                      <Lock size={12} /> API Key (Test)
+                      <Lock size={12} /> Llave de Acceso (Pruebas)
                     </label>
                     <div style={{ position: "relative", maxWidth: "480px" }}>
                       <input
@@ -11857,7 +12908,7 @@ export default function Dashboard() {
                   </div>
                   <div className={styles.formGroup}>
                     <label className={styles.inputLabel} style={{ display: "flex", alignItems: "center", gap: "6px" }}>
-                      <Lock size={12} /> API Key (Producción)
+                      <Lock size={12} /> Llave de Acceso (Producción)
                     </label>
                     <div style={{ position: "relative", maxWidth: "480px" }}>
                       <input
@@ -11884,7 +12935,7 @@ export default function Dashboard() {
                 <div style={{ marginTop: "16px", paddingTop: "14px", borderTop: "1px solid var(--border-color)", display: "flex", alignItems: "center", gap: "8px" }}>
                   <ExternalLink size={13} style={{ color: "var(--text-muted)" }} />
                   <a href="https://developer.clip.mx/" target="_blank" rel="noopener noreferrer" style={{ fontSize: "0.78rem", color: "#FF6B35", textDecoration: "none", fontWeight: 500 }}>
-                    Documentación de API de Clip →
+                    Guía de configuración de Clip →
                   </a>
                 </div>
               </div>
@@ -11939,8 +12990,8 @@ export default function Dashboard() {
                 color: "var(--text-secondary)",
                 lineHeight: "1.5"
               }}>
-                <strong style={{ color: "var(--text-primary)" }}>💡 Nota de seguridad:</strong> Tus claves API se almacenan de forma segura en la base de datos y solo son accesibles por los administradores de tu empresa. 
-                Nunca compartas tus Access Tokens o claves de producción con terceros.
+                <strong style={{ color: "var(--text-primary)" }}>Nota de seguridad:</strong> Tus claves se almacenan de forma segura en la plataforma y solo son accesibles por los administradores de tu empresa. 
+                Nunca compartas tus credenciales o claves de producción con terceros.
               </div>
             </div>
           )}
@@ -11976,34 +13027,23 @@ export default function Dashboard() {
               />
             </div>
           )}
-          {editingStaff && (
+          {editingStaff && renderModalPortal(
             <div 
-              style={{
-                position: 'fixed',
-                top: 0,
-                left: 0,
-                right: 0,
-                bottom: 0,
-                background: 'rgba(0, 0, 0, 0.65)',
-                backdropFilter: 'blur(8px)',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                zIndex: 9999,
-              }}
+              onClick={() => setEditingStaff(null)}
+              style={modalOverlayStyle}
             >
               <div 
-                className="glass-panel"
+                onClick={(e) => e.stopPropagation()}
                 style={{
                   width: '100%',
                   maxWidth: '550px',
                   maxHeight: '90vh',
                   overflowY: 'auto',
-                  borderRadius: 'var(--radius-lg)',
+                  borderRadius: '16px',
                   padding: '24px',
-                  background: 'var(--bg-card)',
+                  background: '#ffffff',
                   border: '1px solid var(--border-color)',
-                  boxShadow: '0 20px 25px -5px rgb(0 0 0 / 0.3), 0 8px 10px -6px rgb(0 0 0 / 0.3)',
+                  boxShadow: '0 18px 40px rgba(15, 23, 42, 0.12)',
                   display: 'flex',
                   flexDirection: 'column',
                   gap: '16px'
@@ -12017,7 +13057,7 @@ export default function Dashboard() {
                     onClick={() => setEditingStaff(null)}
                     style={{ fontSize: '1.2rem', color: 'var(--text-muted)', background: 'none', border: 'none', cursor: 'pointer' }}
                   >
-                    ✕
+                    <X size={14} />
                   </button>
                 </div>
 
@@ -12075,13 +13115,19 @@ export default function Dashboard() {
 
                   <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px' }}>
                     <div className={styles.formGroup}>
-                      <label className={styles.inputLabel}>Teléfono</label>
-                      <input 
-                        type="text" 
-                        value={editStaffPhone} 
-                        onChange={(e) => setEditStaffPhone(e.target.value)}
+                      <label className={styles.inputLabel}>Rol Asignado</label>
+                      <select 
+                        value={editStaffRole} 
+                        onChange={(e) => setEditStaffRole(e.target.value)}
                         className={styles.formInput}
-                      />
+                        style={{ color: 'var(--text-primary)' }}
+                      >
+                        <option value="Personal">Personal</option>
+                        <option value="Dueño">Dueño</option>
+                        {!["Personal", "Dueño"].includes(editStaffRole) && (
+                          <option value={editStaffRole}>{editStaffRole}</option>
+                        )}
+                      </select>
                     </div>
                     <div className={styles.formGroup}>
                       <label className={styles.inputLabel}>Turno</label>
@@ -12098,34 +13144,17 @@ export default function Dashboard() {
                     </div>
                   </div>
 
-                  <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px' }}>
-                    <div className={styles.formGroup}>
-                      <label className={styles.inputLabel}>Rol Asignado</label>
-                      <select 
-                        value={editStaffRole} 
-                        onChange={(e) => setEditStaffRole(e.target.value)}
-                        className={styles.formInput}
-                        style={{ color: 'var(--text-primary)' }}
-                      >
-                        <option value="Dispatcher">Despachador</option>
-                        <option value="Soporte">Soporte</option>
-                        <option value="Administrador">Administrador</option>
-                        <option value="Mesero">Mesero</option>
-                        <option value="Repartidor">Repartidor</option>
-                      </select>
-                    </div>
-                    <div className={styles.formGroup}>
-                      <label className={styles.inputLabel}>Estado</label>
-                      <select 
-                        value={editStaffStatus} 
-                        onChange={(e) => setEditStaffStatus(e.target.value as any)}
-                        className={styles.formInput}
-                        style={{ color: 'var(--text-primary)' }}
-                      >
-                        <option value="active">Activo</option>
-                        <option value="inactive">Inactivo</option>
-                      </select>
-                    </div>
+                  <div className={styles.formGroup}>
+                    <label className={styles.inputLabel}>Estado</label>
+                    <select 
+                      value={editStaffStatus} 
+                      onChange={(e) => setEditStaffStatus(e.target.value as any)}
+                      className={styles.formInput}
+                      style={{ color: 'var(--text-primary)' }}
+                    >
+                      <option value="active">Activo</option>
+                      <option value="inactive">Inactivo</option>
+                    </select>
                   </div>
 
                   <div className={styles.formGroup}>
@@ -12166,63 +13195,17 @@ export default function Dashboard() {
                     )}
                   </div>
 
-                  {editStaffRole === "Repartidor" && (
-                    <div style={{ display: 'flex', flexDirection: 'column', gap: '10px', padding: '12px', background: 'rgba(255,255,255,0.01)', borderRadius: 'var(--radius-md)', border: '1px dashed var(--border-color)', marginTop: '4px' }}>
-                      <h4 style={{ margin: 0, fontSize: '0.85rem', color: 'var(--text-primary)', fontWeight: 600 }}>Vehículo de Reparto</h4>
-                      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px' }}>
-                        <div className={styles.formGroup}>
-                          <label className={styles.inputLabel} style={{ fontSize: "0.68rem" }}>Tipo</label>
-                          <select
-                            value={editStaffVehicle || "Motocicleta"}
-                            onChange={(e) => setEditStaffVehicle(e.target.value as any)}
-                            className={styles.formInput}
-                            style={{ color: "var(--text-primary)", padding: "8px" }}
-                          >
-                            <option value="Motocicleta">Motocicleta</option>
-                            <option value="Bicicleta">Bicicleta</option>
-                            <option value="Automóvil">Automóvil</option>
-                            <option value="Van">Van</option>
-                          </select>
-                        </div>
-                        <div className={styles.formGroup}>
-                          <label className={styles.inputLabel} style={{ fontSize: "0.68rem" }}>Modelo</label>
-                          <input
-                            type="text"
-                            value={editStaffVehicleModel}
-                            onChange={(e) => setEditStaffVehicleModel(e.target.value)}
-                            className={styles.formInput}
-                            style={{ padding: "8px" }}
-                            placeholder="Modelo de vehículo"
-                          />
-                        </div>
-                      </div>
-                      <div className={styles.formGroup}>
-                        <label className={styles.inputLabel} style={{ fontSize: "0.68rem" }}>Placas</label>
-                        <input
-                          type="text"
-                          value={editStaffVehiclePlates}
-                          onChange={(e) => setEditStaffVehiclePlates(e.target.value)}
-                          className={styles.formInput}
-                          style={{ padding: "8px" }}
-                          placeholder="Placas"
-                        />
-                      </div>
-                    </div>
-                  )}
-
                   <div style={{ display: 'flex', gap: '12px', justifyContent: 'flex-end', marginTop: '12px', borderTop: '1px solid var(--border-color)', paddingTop: '12px' }}>
                     <button 
                       type="button" 
                       onClick={() => setEditingStaff(null)}
-                      className={styles.formBtn}
-                      style={{ background: 'rgba(255,255,255,0.05)', border: '1px solid rgba(255,255,255,0.1)', color: 'var(--text-secondary)' }}
+                      style={{ padding: '8px 16px', background: '#ffffff', border: '1px solid var(--border-color)', borderRadius: '8px', color: 'var(--text-primary)', fontSize: '0.82rem', fontWeight: 600, cursor: 'pointer' }}
                     >
                       Cancelar
                     </button>
                     <button 
                       type="submit" 
-                      className={styles.formBtn}
-                      style={{ background: 'var(--primary)', color: '#fff' }}
+                      style={{ padding: '8px 18px', background: 'var(--primary)', border: 'none', borderRadius: '8px', color: '#ffffff', fontSize: '0.82rem', fontWeight: 700, cursor: 'pointer' }}
                     >
                       Guardar Cambios
                     </button>
@@ -12597,7 +13580,7 @@ export default function Dashboard() {
             const brokerMetrics = brokersList.map(b => {
               const assignedDrivers = saDriversList.filter(d => String(d.broker_id) === String(b.id));
               const driverIds = new Set(assignedDrivers.map(d => String(d.id_repartidor || d.id)));
-              const assignedCompanies: string[] = b.empresas_asociadas || [];
+              const assignedCompanies: string[] = getBrokerAssignedCompanyIds(b);
 
               const brokerDeliveries = saDeliveriesList.filter(del => {
                 if (!isWithinDateTimeRange(del, brokerEarningsRange)) return false;
@@ -12811,22 +13794,44 @@ export default function Dashboard() {
                                 <div style={{ fontSize: "0.72rem", color: "var(--text-muted)" }}>{b.phone || "Sin teléfono"}</div>
                               </td>
                               <td>
-                                <div style={{ display: "flex", gap: "4px", flexWrap: "wrap", maxWidth: "200px" }}>
-                                  {(b.empresas_asociadas && b.empresas_asociadas.length > 0) ? (
-                                    b.empresas_asociadas.slice(0, 2).map((comp: string, idx: number) => (
-                                      <span key={idx} style={{ padding: "2px 6px", background: "rgba(0,0,0,0.05)", borderRadius: "4px", fontSize: "0.7rem", fontWeight: 600 }}>
-                                        {comp}
-                                      </span>
-                                    ))
-                                  ) : (
-                                    <span style={{ fontSize: "0.72rem", color: "var(--text-muted)" }}>Sin empresas</span>
-                                  )}
-                                  {b.empresas_asociadas && b.empresas_asociadas.length > 2 && (
-                                    <span style={{ padding: "2px 6px", background: "rgba(0,0,0,0.05)", borderRadius: "4px", fontSize: "0.7rem" }}>
-                                      +{b.empresas_asociadas.length - 2}
-                                    </span>
-                                  )}
-                                </div>
+                                {(() => {
+                                  const resolvedCompanies = getBrokerAssignedCompanyIds(b).map(resolveBrokerCompanyInfo);
+                                  return (
+                                    <div style={{ display: "flex", gap: "4px", flexWrap: "wrap", maxWidth: "240px" }}>
+                                      {resolvedCompanies.length > 0 ? (
+                                        resolvedCompanies.slice(0, 2).map((comp, idx) => (
+                                          <span
+                                            key={`${comp.id}-${idx}`}
+                                            title={comp.hasName ? `${comp.name} (ID: ${comp.id})` : comp.id}
+                                            style={{
+                                              padding: "2px 6px",
+                                              background: "rgba(0,0,0,0.05)",
+                                              borderRadius: "4px",
+                                              fontSize: "0.7rem",
+                                              fontWeight: 600,
+                                              maxWidth: "160px",
+                                              overflow: "hidden",
+                                              textOverflow: "ellipsis",
+                                              whiteSpace: "nowrap"
+                                            }}
+                                          >
+                                            {comp.name}
+                                          </span>
+                                        ))
+                                      ) : (
+                                        <span style={{ fontSize: "0.72rem", color: "var(--text-muted)" }}>Sin empresas</span>
+                                      )}
+                                      {resolvedCompanies.length > 2 && (
+                                        <span
+                                          title={resolvedCompanies.slice(2).map(c => (c.hasName ? `${c.name} (${c.id})` : c.id)).join(", ")}
+                                          style={{ padding: "2px 6px", background: "rgba(0,0,0,0.05)", borderRadius: "4px", fontSize: "0.7rem", fontWeight: 600 }}
+                                        >
+                                          +{resolvedCompanies.length - 2}
+                                        </span>
+                                      )}
+                                    </div>
+                                  );
+                                })()}
                               </td>
                               <td>
                                 <span style={{ fontWeight: 700, fontSize: "0.85rem", color: "#000000" }}>
@@ -13048,7 +14053,7 @@ export default function Dashboard() {
                 <div className="glass-panel" style={{ padding: "16px", borderRadius: "var(--radius-lg)", display: "flex", flexDirection: "column", gap: "12px" }}>
                   <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: "8px" }}>
                     <h3 className={styles.sectionTitle} style={{ margin: 0, display: "flex", alignItems: "center", gap: "8px" }}>
-                      <MapPin size={18} style={{ color: "var(--primary)" }} /> Ubicación en Vivo de Repartidores (Mapbox)
+                      <MapPin size={18} style={{ color: "var(--primary)" }} /> Ubicación en Vivo de Repartidores
                     </h3>
                     <span style={{ fontSize: "0.76rem", color: "var(--text-muted)", fontWeight: 600 }}>
                       {filteredDrivers.filter(d => d.is_online).length} en línea • {filteredDrivers.length} mostrados
@@ -13633,37 +14638,24 @@ export default function Dashboard() {
               return "$" + Number(val || 0).toLocaleString("es-MX", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
             };
 
-            return (
+            return renderModalPortal(
               <div 
                 className={styles.modalOverlay}
                 onClick={() => setSaSelectedOrderDetail(null)}
-                style={{
-                  position: "fixed",
-                  top: 0,
-                  left: 0,
-                  right: 0,
-                  bottom: 0,
-                  background: "rgba(0, 0, 0, 0.7)",
-                  backdropFilter: "blur(6px)",
-                  display: "flex",
-                  alignItems: "center",
-                  justifyContent: "center",
-                  zIndex: 99999,
-                  padding: "16px"
-                }}
+                style={modalOverlayStyle}
               >
                 <div 
                   className={styles.modalContent}
                   onClick={e => e.stopPropagation()}
                   style={{
                     background: "var(--bg-card, #ffffff)",
-                    borderRadius: "var(--radius-lg)",
+                    borderRadius: "16px",
                     width: "100%",
                     maxWidth: "600px",
                     maxHeight: "90vh",
                     overflowY: "auto",
                     padding: "24px",
-                    boxShadow: "0 20px 40px rgba(0, 0, 0, 0.3)",
+                    boxShadow: "0 18px 40px rgba(15, 23, 42, 0.12)",
                     border: "1px solid var(--border-color)"
                   }}
                 >
@@ -13681,7 +14673,7 @@ export default function Dashboard() {
                       onClick={() => setSaSelectedOrderDetail(null)}
                       style={{ background: "transparent", border: "none", fontSize: "1.4rem", color: "var(--text-muted)", cursor: "pointer", lineHeight: 1 }}
                     >
-                      ✕
+                      <X size={14} />
                     </button>
                   </div>
 
@@ -13807,7 +14799,8 @@ export default function Dashboard() {
             const b = saSelectedBrokerDetail;
             const assignedDrivers = saDriversList.filter(d => String(d.broker_id) === String(b.id));
             const driverIds = new Set(assignedDrivers.map(d => String(d.id_repartidor || d.id)));
-            const assignedCompanies: string[] = b.empresas_asociadas || [];
+            const assignedCompanies: string[] = getBrokerAssignedCompanyIds(b);
+            const resolvedAssignedCompanies = assignedCompanies.map(resolveBrokerCompanyInfo);
 
             const bDeliveries = saDeliveriesList.filter(del => {
               const driverMatch = driverIds.has(String(del.id_repartidor || del.repartidor_id));
@@ -13822,37 +14815,24 @@ export default function Dashboard() {
               return "$" + Number(val || 0).toLocaleString("es-MX", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
             };
 
-            return (
+            return renderModalPortal(
               <div 
                 className={styles.modalOverlay}
                 onClick={() => setSaSelectedBrokerDetail(null)}
-                style={{
-                  position: "fixed",
-                  top: 0,
-                  left: 0,
-                  right: 0,
-                  bottom: 0,
-                  background: "rgba(0, 0, 0, 0.7)",
-                  backdropFilter: "blur(6px)",
-                  display: "flex",
-                  alignItems: "center",
-                  justifyContent: "center",
-                  zIndex: 99999,
-                  padding: "16px"
-                }}
+                style={modalOverlayStyle}
               >
                 <div 
                   className={styles.modalContent}
                   onClick={e => e.stopPropagation()}
                   style={{
                     background: "var(--bg-card, #ffffff)",
-                    borderRadius: "var(--radius-lg)",
+                    borderRadius: "16px",
                     width: "100%",
                     maxWidth: "680px",
                     maxHeight: "90vh",
                     overflowY: "auto",
                     padding: "24px",
-                    boxShadow: "0 20px 40px rgba(0, 0, 0, 0.3)",
+                    boxShadow: "0 18px 40px rgba(15, 23, 42, 0.12)",
                     border: "1px solid var(--border-color)"
                   }}
                 >
@@ -13873,7 +14853,7 @@ export default function Dashboard() {
                       onClick={() => setSaSelectedBrokerDetail(null)}
                       style={{ background: "transparent", border: "none", fontSize: "1.4rem", color: "var(--text-muted)", cursor: "pointer", lineHeight: 1 }}
                     >
-                      ✕
+                      <X size={14} />
                     </button>
                   </div>
 
@@ -13891,6 +14871,42 @@ export default function Dashboard() {
                       <div style={{ fontSize: "0.72rem", color: "var(--primary)", textTransform: "uppercase", fontWeight: 700 }}>Comisión Acumulada</div>
                       <div style={{ fontSize: "1.4rem", fontWeight: 800, color: "var(--primary)", marginTop: "4px" }}>{formatCurrency(comm)}</div>
                     </div>
+                  </div>
+
+                  {/* Linked Companies List */}
+                  <div style={{ marginBottom: "18px" }}>
+                    <h4 style={{ fontSize: "0.88rem", fontWeight: 700, margin: "0 0 10px", color: "var(--text-primary)" }}>
+                      Empresas Vinculadas ({resolvedAssignedCompanies.length})
+                    </h4>
+                    {resolvedAssignedCompanies.length === 0 ? (
+                      <div style={{ fontSize: "0.8rem", color: "var(--text-muted)", fontStyle: "italic" }}>
+                        Este broker aún no tiene empresas vinculadas.
+                      </div>
+                    ) : (
+                      <div style={{ display: "flex", flexWrap: "wrap", gap: "6px" }}>
+                        {resolvedAssignedCompanies.map((comp, idx) => (
+                          <span
+                            key={`${comp.id}-${idx}`}
+                            title={comp.hasName ? `${comp.name} (ID: ${comp.id})` : comp.id}
+                            style={{
+                              padding: "4px 8px",
+                              background: "rgba(0,0,0,0.05)",
+                              borderRadius: "4px",
+                              fontSize: "0.75rem",
+                              fontWeight: 600,
+                              color: "var(--text-primary)"
+                            }}
+                          >
+                            {comp.name}
+                            {comp.hasName && (
+                              <span style={{ color: "var(--text-muted)", fontWeight: 500, fontFamily: "var(--font-mono)", fontSize: "0.68rem", marginLeft: "5px" }}>
+                                ({comp.id})
+                              </span>
+                            )}
+                          </span>
+                        ))}
+                      </div>
+                    )}
                   </div>
 
                   {/* Assigned Drivers List */}
@@ -13962,37 +14978,24 @@ export default function Dashboard() {
               return "$" + Number(val || 0).toLocaleString("es-MX", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
             };
 
-            return (
+            return renderModalPortal(
               <div 
                 className={styles.modalOverlay}
                 onClick={() => setSaSelectedDriverDetail(null)}
-                style={{
-                  position: "fixed",
-                  top: 0,
-                  left: 0,
-                  right: 0,
-                  bottom: 0,
-                  background: "rgba(0, 0, 0, 0.7)",
-                  backdropFilter: "blur(6px)",
-                  display: "flex",
-                  alignItems: "center",
-                  justifyContent: "center",
-                  zIndex: 99999,
-                  padding: "16px"
-                }}
+                style={modalOverlayStyle}
               >
                 <div 
                   className={styles.modalContent}
                   onClick={e => e.stopPropagation()}
                   style={{
                     background: "var(--bg-card, #ffffff)",
-                    borderRadius: "var(--radius-lg)",
+                    borderRadius: "16px",
                     width: "100%",
                     maxWidth: "640px",
                     maxHeight: "90vh",
                     overflowY: "auto",
                     padding: "24px",
-                    boxShadow: "0 20px 40px rgba(0, 0, 0, 0.3)",
+                    boxShadow: "0 18px 40px rgba(15, 23, 42, 0.12)",
                     border: "1px solid var(--border-color)"
                   }}
                 >
@@ -14013,7 +15016,7 @@ export default function Dashboard() {
                       onClick={() => setSaSelectedDriverDetail(null)}
                       style={{ background: "transparent", border: "none", fontSize: "1.4rem", color: "var(--text-muted)", cursor: "pointer", lineHeight: 1 }}
                     >
-                      ✕
+                      <X size={14} />
                     </button>
                   </div>
 
@@ -14129,44 +15132,57 @@ export default function Dashboard() {
             // Deliveries executed by this broker's fleet
             const myDriverIds = new Set(myAssignedDrivers.map(d => String(d.id)));
             const myFleetDeliveries = saDeliveriesList.filter(del => 
-              myDriverIds.has(String(del.id_repartidor || del.repartidor_id))
+              myDriverIds.has(String(del.id_repartidor || del.repartidor_id || del.driver_id))
             );
 
+            const matchesBrokerTimeframe = (del: any) => {
+              if (brokerTimeframe === "all") return true;
+              const rawDate = del.created_at || del.created_time;
+              if (!rawDate) return false;
+              const date = new Date(rawDate);
+              if (isNaN(date.getTime())) return false;
+              const now = new Date();
+              if (brokerTimeframe === "day") {
+                return (
+                  date.getDate() === now.getDate() &&
+                  date.getMonth() === now.getMonth() &&
+                  date.getFullYear() === now.getFullYear()
+                );
+              }
+              if (brokerTimeframe === "week") {
+                const startOfWeek = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 6, 0, 0, 0, 0);
+                const endOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 23, 59, 59, 999);
+                return date >= startOfWeek && date <= endOfToday;
+              }
+              if (brokerTimeframe === "month") {
+                return date.getMonth() === now.getMonth() && date.getFullYear() === now.getFullYear();
+              }
+              if (brokerTimeframe === "year") {
+                return date.getFullYear() === now.getFullYear();
+              }
+              return true;
+            };
+
+            const timeFilteredFleetDeliveries = myFleetDeliveries.filter(matchesBrokerTimeframe);
+
             // Filter deliveries based on brokerSearch and timeframe
-            const filteredDeliveries = myFleetDeliveries.filter(del => {
+            const filteredDeliveries = timeFilteredFleetDeliveries.filter(del => {
               const search = brokerSearch.trim().toLowerCase();
               const matchesSearch = !search ||
                 del.id?.toLowerCase().includes(search) ||
                 del.customer?.toLowerCase().includes(search) ||
                 del.address?.toLowerCase().includes(search) ||
                 del.status?.toLowerCase().includes(search);
-              if (!matchesSearch) return false;
-
-              if (!del.created_at && !del.created_time) return true;
-              const date = new Date(del.created_at || del.created_time);
-              if (isNaN(date.getTime())) return true;
-              const now = new Date();
-              if (brokerTimeframe === "day") {
-                return date.toDateString() === now.toDateString();
-              } else if (brokerTimeframe === "week") {
-                const diffTime = Math.abs(now.getTime() - date.getTime());
-                const diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24));
-                return diffDays <= 7;
-              } else if (brokerTimeframe === "month") {
-                return date.getMonth() === now.getMonth() && date.getFullYear() === now.getFullYear();
-              } else if (brokerTimeframe === "year") {
-                return date.getFullYear() === now.getFullYear();
-              }
-              return true;
+              return matchesSearch;
             });
 
-            // Calculations:
-            const totalFleetVolume = myFleetDeliveries.reduce((sum, d) => sum + (Number(d.monto_envio) || 0), 0);
+            // Calculations (always reflect selected timeframe):
+            const totalFleetVolume = timeFilteredFleetDeliveries.reduce((sum, d) => sum + (Number(d.monto_envio) || 0), 0);
             // Universal 20% broker commission
             const myBrokerCommission = totalFleetVolume * 0.20;
             // 80% to repartidores
             const myDriversEarningsTotal = totalFleetVolume * 0.80;
-            const completedCount = myFleetDeliveries.filter(d => isDelivCompleted(d.status)).length;
+            const completedCount = timeFilteredFleetDeliveries.filter(d => isDelivCompleted(d.status)).length;
 
             return (
               <div style={{ display: "flex", flexDirection: "column", gap: "16px" }}>
@@ -14196,7 +15212,7 @@ export default function Dashboard() {
                   <div className="glass-panel" style={{ padding: "14px 16px" }}>
                     <div style={{ fontSize: "0.75rem", color: "var(--text-secondary)", fontWeight: 500 }}>Entregas</div>
                     <div style={{ fontSize: "1.35rem", fontWeight: 700, color: "var(--text-primary)", marginTop: "4px" }}>
-                      {myFleetDeliveries.length} <span style={{ fontSize: "0.75rem", fontWeight: 500, color: "var(--text-muted)" }}>({completedCount} completadas)</span>
+                      {timeFilteredFleetDeliveries.length} <span style={{ fontSize: "0.75rem", fontWeight: 500, color: "var(--text-muted)" }}>({completedCount} completadas)</span>
                     </div>
                   </div>
 
@@ -14241,13 +15257,13 @@ export default function Dashboard() {
                         color: brokerViewMode === "deliveries" ? "#ffffff" : "var(--text-secondary)"
                       }}
                     >
-                      Por Entrega ({myFleetDeliveries.length})
+                      Por Entrega ({timeFilteredFleetDeliveries.length})
                     </button>
                   </div>
 
                   <div style={{ display: "flex", alignItems: "center", gap: "10px", flexWrap: "wrap" }}>
                     <div style={{ display: "flex", background: "#f8fafc", padding: "2px", borderRadius: "var(--radius-sm)", border: "1px solid var(--border-color)" }}>
-                      {(["day", "week", "month", "year"] as const).map(tf => (
+                      {(["day", "week", "month", "year", "all"] as const).map(tf => (
                         <button
                           key={tf}
                           type="button"
@@ -14263,7 +15279,7 @@ export default function Dashboard() {
                             color: brokerTimeframe === tf ? "#ffffff" : "var(--text-secondary)"
                           }}
                         >
-                          {tf === "day" ? "Hoy" : tf === "week" ? "Semana" : tf === "month" ? "Mes" : "Año"}
+                          {tf === "day" ? "Hoy" : tf === "week" ? "Semana" : tf === "month" ? "Mes" : tf === "year" ? "Año" : "Todo"}
                         </button>
                       ))}
                     </div>
@@ -14316,8 +15332,8 @@ export default function Dashboard() {
                         </thead>
                         <tbody>
                           {filteredDrivers.map(driver => {
-                            const dDeliveries = saDeliveriesList.filter(del => 
-                              String(del.id_repartidor || del.repartidor_id) === String(driver.id)
+                            const dDeliveries = timeFilteredFleetDeliveries.filter(del => 
+                              String(del.id_repartidor || del.repartidor_id || del.driver_id) === String(driver.id)
                             );
                             const dVolume = dDeliveries.reduce((sum, del) => sum + (Number(del.monto_envio) || 0), 0);
                             const dDriverEarnings = dVolume * 0.80;
@@ -14497,32 +15513,26 @@ export default function Dashboard() {
                 )}
 
                 {/* Modal: Detalle de Envíos del Repartidor */}
-                {selectedDriverForDeliveries && (
-                  <div style={{
-                    position: "fixed",
-                    top: 0,
-                    left: 0,
-                    right: 0,
-                    bottom: 0,
-                    background: "rgba(0,0,0,0.5)",
-                    backdropFilter: "blur(4px)",
-                    display: "flex",
-                    alignItems: "center",
-                    justifyContent: "center",
-                    zIndex: 9999,
-                    padding: "20px"
-                  }}>
-                    <div className="glass-panel" style={{
-                      width: "100%",
-                      maxWidth: "850px",
-                      maxHeight: "85vh",
-                      background: "white",
-                      borderRadius: "var(--radius-lg)",
-                      boxShadow: "0 20px 25px -5px rgba(0, 0, 0, 0.2)",
-                      display: "flex",
-                      flexDirection: "column",
-                      overflow: "hidden"
-                    }}>
+                {selectedDriverForDeliveries && renderModalPortal(
+                  <div
+                    onClick={() => setSelectedDriverForDeliveries(null)}
+                    style={modalOverlayStyle}
+                  >
+                    <div
+                      onClick={(e) => e.stopPropagation()}
+                      style={{
+                        width: "100%",
+                        maxWidth: "850px",
+                        maxHeight: "88vh",
+                        background: "#ffffff",
+                        borderRadius: "16px",
+                        border: "1px solid var(--border-color)",
+                        boxShadow: "0 18px 40px rgba(15, 23, 42, 0.12)",
+                        display: "flex",
+                        flexDirection: "column",
+                        overflow: "hidden"
+                      }}
+                    >
                       <div style={{ padding: "20px 24px", borderBottom: "1px solid var(--border-color)", display: "flex", justifyContent: "space-between", alignItems: "center" }}>
                         <div>
                           <h3 style={{ margin: 0, fontSize: "1.15rem", fontWeight: 700, color: "var(--text-primary)", display: "flex", alignItems: "center", gap: "8px" }}>
@@ -14537,15 +15547,14 @@ export default function Dashboard() {
                           onClick={() => setSelectedDriverForDeliveries(null)}
                           style={{ background: "transparent", border: "none", fontSize: "1.2rem", cursor: "pointer", color: "var(--text-muted)" }}
                         >
-                          ✕
+                          <X size={14} />
                         </button>
                       </div>
 
                       <div style={{ padding: "20px 24px", overflowY: "auto", flexGrow: 1 }}>
                         {(() => {
-                          const list = saDeliveriesList.filter(d => 
-                            (d.id_repartidor && d.id_repartidor === selectedDriverForDeliveries.id) ||
-                            (d.repartidor_id && d.repartidor_id === selectedDriverForDeliveries.id)
+                          const list = timeFilteredFleetDeliveries.filter(d => 
+                            String(d.id_repartidor || d.repartidor_id || d.driver_id) === String(selectedDriverForDeliveries.id)
                           );
                           return (
                             <div className={styles.tableWrapper}>
@@ -14611,11 +15620,12 @@ export default function Dashboard() {
                           onClick={() => setSelectedDriverForDeliveries(null)}
                           style={{
                             padding: "8px 16px",
-                            background: "rgba(0,0,0,0.05)",
+                            background: "#ffffff",
                             border: "1px solid var(--border-color)",
-                            borderRadius: "var(--radius-md)",
+                            borderRadius: "8px",
                             fontSize: "0.82rem",
                             fontWeight: 600,
+                            color: "var(--text-primary)",
                             cursor: "pointer"
                           }}
                         >
@@ -14772,7 +15782,7 @@ export default function Dashboard() {
                 <div className="glass-panel" style={{ padding: "16px", borderRadius: "var(--radius-lg)", display: "flex", flexDirection: "column", gap: "12px" }}>
                   <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: "8px" }}>
                     <h3 className={styles.sectionTitle} style={{ margin: 0, display: "flex", alignItems: "center", gap: "8px" }}>
-                      <MapPin size={18} style={{ color: "var(--primary)" }} /> Ubicación en Vivo de Repartidores (Mapbox)
+                      <MapPin size={18} style={{ color: "var(--primary)" }} /> Ubicación en Vivo de Repartidores
                     </h3>
                     <span style={{ fontSize: "0.76rem", color: "var(--text-muted)", fontWeight: 600 }}>
                       {myDrivers.filter(d => d.is_online).length} en línea • {myDrivers.length} repartidores
@@ -15895,60 +16905,54 @@ export default function Dashboard() {
                   const selectedDriverVal = brokerSelectedDriverByOrder[orderKey] ?? "";
                   const isAssigning = brokerAssigningOrderId === orderKey;
 
-                  return (
-                    <div style={{
-                      position: "fixed",
-                      top: 0,
-                      left: 0,
-                      width: "100%",
-                      height: "100%",
-                      background: "rgba(0, 0, 0, 0.6)",
-                      backdropFilter: "blur(4px)",
-                      display: "flex",
-                      alignItems: "center",
-                      justifyContent: "center",
-                      zIndex: 1000,
-                      padding: "20px"
-                    }}>
-                      <div style={{
-                        width: "100%",
-                        maxWidth: "600px",
-                        maxHeight: "90vh",
-                        background: "#ffffff",
-                        borderRadius: "var(--radius-lg)",
-                        boxShadow: "0 20px 25px -5px rgba(0, 0, 0, 0.25)",
-                        display: "flex",
-                        flexDirection: "column",
-                        overflow: "hidden"
-                      }}>
+                  return renderModalPortal(
+                    <div
+                      onClick={() => setSelectedOrderHistoryDetail(null)}
+                      style={modalOverlayStyle}
+                    >
+                      <div
+                        onClick={(e) => e.stopPropagation()}
+                        style={{
+                          width: "100%",
+                          maxWidth: "600px",
+                          maxHeight: "90vh",
+                          background: "#ffffff",
+                          borderRadius: "16px",
+                          border: "1px solid var(--border-color)",
+                          boxShadow: "0 18px 40px rgba(15, 23, 42, 0.12)",
+                          display: "flex",
+                          flexDirection: "column",
+                          overflow: "hidden"
+                        }}
+                      >
                         {/* Header */}
                         <div style={{
-                          padding: "20px 24px",
+                          padding: "18px 24px",
                           borderBottom: "1px solid var(--border-color)",
                           display: "flex",
                           justifyContent: "space-between",
                           alignItems: "center",
-                          background: "#000000",
-                          color: "#ffffff"
+                          background: "#ffffff",
+                          color: "var(--text-primary)"
                         }}>
                           <div>
                             <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
-                              <h3 style={{ margin: 0, fontSize: "1.15rem", fontWeight: 700, color: "#ffffff" }}>
+                              <h3 style={{ margin: 0, fontSize: "1.12rem", fontWeight: 700, color: "var(--text-primary)" }}>
                                 Pedido #{del.id ? String(del.id).slice(0, 8).toUpperCase() : "N/A"}
                               </h3>
                               <span style={{
                                 fontSize: "0.7rem",
                                 padding: "2px 8px",
-                                borderRadius: "4px",
+                                borderRadius: "6px",
                                 fontWeight: 700,
                                 textTransform: "uppercase",
-                                background: cStatus === "completed" ? "rgba(255, 255, 255, 0.2)" : "var(--primary)",
-                                color: "#ffffff"
+                                background: cStatus === "completed" ? "#f1f5f9" : "rgba(247, 52, 12, 0.1)",
+                                color: cStatus === "completed" ? "var(--text-primary)" : "var(--primary)"
                               }}>
                                 {del.status || "registrado"}
                               </span>
                             </div>
-                            <p style={{ margin: "4px 0 0", fontSize: "0.78rem", color: "rgba(255, 255, 255, 0.7)" }}>
+                            <p style={{ margin: "4px 0 0", fontSize: "0.78rem", color: "var(--text-secondary)" }}>
                               Fecha: {formatDate(del.created_time || del.created_at)}
                             </p>
                           </div>
@@ -15960,11 +16964,11 @@ export default function Dashboard() {
                               border: "none",
                               fontSize: "1.2rem",
                               cursor: "pointer",
-                              color: "#ffffff",
+                              color: "var(--text-muted)",
                               lineHeight: 1
                             }}
                           >
-                            ✕
+                            <X size={12} />
                           </button>
                         </div>
 
@@ -16011,7 +17015,7 @@ export default function Dashboard() {
                           </div>
 
                           {/* Empresa Remitente y Repartidor Asignado */}
-                          <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "12px" }}>
+                          <div className={styles.mobileStackTwoCol} style={{ gap: "12px" }}>
                             <div style={{ padding: "14px", background: "rgba(0, 0, 0, 0.02)", borderRadius: "var(--radius-md)", border: "1px solid var(--border-color)" }}>
                               <div style={{ fontSize: "0.72rem", fontWeight: 700, textTransform: "uppercase", color: "var(--text-muted)", marginBottom: "6px", display: "flex", alignItems: "center", gap: "5px" }}>
                                 <Building size={13} style={{ color: "#000000" }} /> Empresa Remitente
@@ -16129,16 +17133,16 @@ export default function Dashboard() {
                         </div>
 
                         {/* Footer */}
-                        <div style={{ padding: "14px 24px", borderTop: "1px solid var(--border-color)", display: "flex", justifyContent: "flex-end", background: "rgba(0,0,0,0.02)" }}>
+                        <div style={{ padding: "14px 24px", borderTop: "1px solid var(--border-color)", display: "flex", justifyContent: "flex-end", background: "#ffffff" }}>
                           <button
                             type="button"
                             onClick={() => setSelectedOrderHistoryDetail(null)}
                             style={{
                               padding: "8px 18px",
-                              background: "#000000",
-                              color: "#ffffff",
-                              border: "none",
-                              borderRadius: "var(--radius-md)",
+                              background: "#ffffff",
+                              color: "var(--text-primary)",
+                              border: "1px solid var(--border-color)",
+                              borderRadius: "8px",
                               fontSize: "0.82rem",
                               fontWeight: 600,
                               cursor: "pointer"
@@ -16174,57 +17178,100 @@ export default function Dashboard() {
               return assignedCompanyIds.some(cId => cId.toLowerCase() === sEmpId);
             });
 
-            // Filter by search and company
-            const filteredSucursales = brokerSucursales.filter(s => {
-              // Company filter
-              if (brokerSucursalCompanyFilter !== "all") {
-                const sEmpId = String(s.IDEmpresa || s.idEmpresa || s.id_empresa || "").trim().toLowerCase();
-                if (sEmpId !== brokerSucursalCompanyFilter.toLowerCase()) return false;
-              }
+            const selectedCompany = brokerSucursalCompanyFilter
+              ? myCompanies.find(c => String(c.idEmpresa || "").toLowerCase() === brokerSucursalCompanyFilter.toLowerCase()) || null
+              : null;
 
-              // Search query
-              if (brokerSucursalSearch.trim()) {
-                const q = brokerSucursalSearch.toLowerCase();
-                const comp = superAdminCompanies.find(c => 
-                  String(c.idEmpresa).toLowerCase() === String(s.IDEmpresa).toLowerCase()
-                );
-                const matchName = String(s.NombreSucursal || "").toLowerCase().includes(q);
-                const matchAddress = String(s.DireccionSucursal || "").toLowerCase().includes(q);
-                const matchComp = comp ? String(comp.NombreEmpresa || comp.Nombre_Empresa || "").toLowerCase().includes(q) : false;
-                if (!matchName && !matchAddress && !matchComp) return false;
-              }
+            const selectedCompanyName = selectedCompany
+              ? (selectedCompany.NombreEmpresa || selectedCompany.Nombre_Empresa || selectedCompany.idEmpresa)
+              : "";
 
-              return true;
-            });
+            // Filter by selected company and search (empty until a business is selected)
+            const filteredSucursales = selectedCompany
+              ? brokerSucursales.filter(s => {
+                  const sEmpId = String(s.IDEmpresa || s.idEmpresa || s.id_empresa || "").trim().toLowerCase();
+                  if (sEmpId !== String(selectedCompany.idEmpresa || "").trim().toLowerCase()) return false;
+
+                  if (brokerSucursalSearch.trim()) {
+                    const q = brokerSucursalSearch.toLowerCase();
+                    const matchName = String(s.NombreSucursal || "").toLowerCase().includes(q);
+                    const matchAddress = String(s.DireccionSucursal || "").toLowerCase().includes(q);
+                    if (!matchName && !matchAddress) return false;
+                  }
+
+                  return true;
+                })
+              : [];
+
+            const scrollCarousel = (ref: React.RefObject<HTMLDivElement | null>, direction: "left" | "right") => {
+              if (!ref.current) return;
+              ref.current.scrollBy({ left: direction === "left" ? -340 : 340, behavior: "smooth" });
+            };
+
+            const renderCarouselNavButtons = (
+              ref: React.RefObject<HTMLDivElement | null>,
+              label: string
+            ) => (
+              <div style={{ display: "inline-flex", alignItems: "center", gap: "4px" }}>
+                {(["left", "right"] as const).map(dir => (
+                  <button
+                    key={dir}
+                    type="button"
+                    onClick={() => scrollCarousel(ref, dir)}
+                    title={`Desplazar ${label} a la ${dir === "left" ? "izquierda" : "derecha"}`}
+                    aria-label={`Desplazar ${label} a la ${dir === "left" ? "izquierda" : "derecha"}`}
+                    style={{
+                      width: "30px",
+                      height: "30px",
+                      display: "inline-flex",
+                      alignItems: "center",
+                      justifyContent: "center",
+                      background: "#ffffff",
+                      border: "1px solid var(--border-color)",
+                      borderRadius: "var(--radius-sm)",
+                      color: "var(--text-primary)",
+                      cursor: "pointer"
+                    }}
+                  >
+                    {dir === "left" ? <ChevronLeft size={16} /> : <ChevronRight size={16} />}
+                  </button>
+                ))}
+              </div>
+            );
 
             return (
-              <div style={{ display: "flex", flexDirection: "column", gap: "16px" }}>
-                {/* SECCIÓN 1: NEGOCIOS AFILIADOS AL BROKER (VISTA COMPACTA) */}
-                <div className="glass-panel" style={{ padding: "16px 18px" }}>
-                  <div style={{ display: "flex", flexWrap: "wrap", justifyContent: "space-between", alignItems: "center", gap: "10px", marginBottom: "14px", borderBottom: "1px solid var(--border-color)", paddingBottom: "10px" }}>
-                    <div>
-                      <h3 style={{ margin: 0, fontSize: "0.96rem", fontWeight: 700, color: "var(--text-primary)" }}>
-                        Negocios Afiliados ({myCompanies.length})
-                      </h3>
+              <div style={{ display: "flex", flexDirection: "column", gap: "18px" }}>
+                {/* SECCIÓN 1: NEGOCIOS ENTEROS (EMPRESAS) - CARRUSEL HORIZONTAL */}
+                <div className="glass-panel" style={{ padding: "18px 20px", borderTop: "3px solid #000000" }}>
+                  <div style={{ display: "flex", flexWrap: "wrap", justifyContent: "space-between", alignItems: "flex-start", gap: "12px", marginBottom: "14px", borderBottom: "1px solid var(--border-color)", paddingBottom: "12px" }}>
+                    <div style={{ display: "flex", flexDirection: "column", gap: "4px" }}>
+                      <div style={{ display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap" }}>
+                        <span style={{
+                          display: "inline-flex",
+                          alignItems: "center",
+                          gap: "5px",
+                          padding: "3px 8px",
+                          borderRadius: "4px",
+                          background: "#000000",
+                          color: "#ffffff",
+                          fontSize: "0.66rem",
+                          fontWeight: 700,
+                          letterSpacing: "0.04em",
+                          textTransform: "uppercase"
+                        }}>
+                          <Building size={11} /> 1. Negocios Enteros (Empresas)
+                        </span>
+                        <h3 style={{ margin: 0, fontSize: "1rem", fontWeight: 700, color: "var(--text-primary)" }}>
+                          Negocios Afiliados ({myCompanies.length})
+                        </h3>
+                      </div>
+                      <p style={{ margin: 0, fontSize: "0.78rem", color: "var(--text-secondary)" }}>
+                        Cada tarjeta representa una empresa completa. Selecciona un negocio para ver y administrar sus sucursales en el recuadro inferior.
+                      </p>
                     </div>
                     <div style={{ display: "flex", gap: "8px", flexWrap: "wrap", alignItems: "center" }}>
+                      {myCompanies.length > 0 && renderCarouselNavButtons(brokerCompaniesCarouselRef, "negocios")}
                       {renderReloadIconButton(() => { fetchBrokerSucursales(); fetchSaCompanies(); fetchBrokers(); }, "Actualizar Negocios")}
-                      <button
-                        type="button"
-                        onClick={() => handleOpenBrokerCompanyModal("affiliate")}
-                        style={{
-                          padding: "6px 11px",
-                          background: "#ffffff",
-                          border: "1px solid var(--border-color)",
-                          borderRadius: "var(--radius-sm)",
-                          color: "var(--text-primary)",
-                          fontSize: "0.76rem",
-                          fontWeight: 600,
-                          cursor: "pointer"
-                        }}
-                      >
-                        Vincular Existente
-                      </button>
                       <button
                         type="button"
                         onClick={() => handleOpenBrokerCompanyModal("create")}
@@ -16248,37 +17295,76 @@ export default function Dashboard() {
                   </div>
 
                   {myCompanies.length > 0 ? (
-                    <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(260px, 1fr))", gap: "12px" }}>
+                    <div
+                      ref={brokerCompaniesCarouselRef}
+                      style={{
+                        display: "flex",
+                        flexDirection: "row",
+                        gap: "12px",
+                        width: "100%",
+                        minWidth: 0,
+                        overflowX: "auto",
+                        scrollSnapType: "x mandatory",
+                        paddingBottom: "8px",
+                        WebkitOverflowScrolling: "touch"
+                      }}
+                    >
                       {myCompanies.map(comp => {
                         const compBranchesCount = brokerSucursales.filter(
                           s => String(s.IDEmpresa || "").toLowerCase() === String(comp.idEmpresa || "").toLowerCase()
                         ).length;
                         const compInAtencion = isCompanyMarkedAtencion(comp);
+                        const isSelectedCompany = selectedCompany
+                          ? String(selectedCompany.idEmpresa || "").toLowerCase() === String(comp.idEmpresa || "").toLowerCase()
+                          : false;
                         const compPosCount = brokerPosStaffList.filter(u => {
                           const uEmp = String(u.IDEmpresa || u.idEmpresa || "").trim().toLowerCase();
                           const uRol = String(u.Rol || "").toLowerCase();
                           if (uRol.includes("broker") || uRol === "repartidor" || u.superAdmin === true) return false;
                           return uEmp === String(comp.idEmpresa || "").trim().toLowerCase();
                         }).length;
+                        const compBasicUsersCount = brokerPosStaffList.filter(u =>
+                          isCompanyBasicUser(u, comp.idEmpresa)
+                        ).length;
 
                         return (
                           <div
                             key={comp.idEmpresa}
+                            role="button"
+                            tabIndex={0}
+                            onClick={() => {
+                              setBrokerSucursalCompanyFilter(comp.idEmpresa);
+                              setBrokerSucursalSearch("");
+                            }}
+                            onKeyDown={(e) => {
+                              if (e.key === "Enter" || e.key === " ") {
+                                e.preventDefault();
+                                setBrokerSucursalCompanyFilter(comp.idEmpresa);
+                                setBrokerSucursalSearch("");
+                              }
+                            }}
                             style={{
+                              flex: "0 0 min(300px, 85vw)",
+                              scrollSnapAlign: "start",
                               padding: "12px 14px",
                               borderRadius: "var(--radius-sm)",
-                              border: compInAtencion
-                                ? "1px solid var(--primary)"
-                                : brokerSucursalCompanyFilter === comp.idEmpresa
-                                  ? "1px solid #000000"
+                              border: isSelectedCompany
+                                ? "2px solid #000000"
+                                : compInAtencion
+                                  ? "1.5px solid var(--primary)"
                                   : "1px solid var(--border-color)",
-                              background: compInAtencion
-                                ? "rgba(247, 52, 12, 0.03)"
-                                : "#ffffff",
+                              background: isSelectedCompany
+                                ? "#f8fafc"
+                                : compInAtencion
+                                  ? "rgba(247, 52, 12, 0.03)"
+                                  : "#ffffff",
+                              boxShadow: isSelectedCompany ? "0 6px 16px rgba(0, 0, 0, 0.08)" : "none",
                               display: "flex",
                               flexDirection: "column",
                               justifyContent: "space-between",
-                              gap: "10px"
+                              gap: "10px",
+                              cursor: "pointer",
+                              transition: "border-color 0.15s ease, box-shadow 0.15s ease, background 0.15s ease"
                             }}
                           >
                             <div style={{ display: "flex", gap: "10px", alignItems: "center" }}>
@@ -16287,8 +17373,8 @@ export default function Dashboard() {
                                   src={comp.logoEmpresa || comp.foto_empresa}
                                   alt={comp.NombreEmpresa}
                                   style={{
-                                    width: "36px",
-                                    height: "36px",
+                                    width: "38px",
+                                    height: "38px",
                                     borderRadius: "6px",
                                     objectFit: "cover",
                                     border: "1px solid var(--border-color)",
@@ -16298,8 +17384,8 @@ export default function Dashboard() {
                                 />
                               ) : (
                                 <div style={{
-                                  width: "36px",
-                                  height: "36px",
+                                  width: "38px",
+                                  height: "38px",
                                   borderRadius: "6px",
                                   background: "#000000",
                                   color: "#ffffff",
@@ -16307,7 +17393,7 @@ export default function Dashboard() {
                                   alignItems: "center",
                                   justifyContent: "center",
                                   fontWeight: 600,
-                                  fontSize: "0.88rem",
+                                  fontSize: "0.9rem",
                                   flexShrink: 0
                                 }}>
                                   {(comp.NombreEmpresa || comp.Nombre_Empresa || "N").charAt(0).toUpperCase()}
@@ -16343,33 +17429,39 @@ export default function Dashboard() {
                               </div>
                             </div>
 
-                            <div style={{ display: "flex", gap: "6px", paddingTop: "8px", borderTop: "1px solid var(--border-color)" }}>
+                            <div style={{
+                              display: "flex",
+                              alignItems: "center",
+                              justifyContent: "space-between",
+                              padding: "5px 9px",
+                              borderRadius: "4px",
+                              background: isSelectedCompany ? "#000000" : "rgba(0, 0, 0, 0.03)",
+                              color: isSelectedCompany ? "#ffffff" : "var(--text-secondary)",
+                              fontSize: "0.7rem",
+                              fontWeight: 600
+                            }}>
+                              <span style={{ display: "inline-flex", alignItems: "center", gap: "5px" }}>
+                                {isSelectedCompany ? (
+                                  <>
+                                    <CheckCircle2 size={12} /> Seleccionado · Viendo sucursales abajo
+                                  </>
+                                ) : (
+                                  <>
+                                    <Store size={12} /> Clic para ver sus sucursales
+                                  </>
+                                )}
+                              </span>
+                            </div>
+
+                            <div style={{ display: "flex", flexDirection: "column", gap: "6px", paddingTop: "8px", borderTop: "1px solid var(--border-color)" }}>
                               <button
                                 type="button"
-                                onClick={() => setBrokerCompanyDetailsModal(comp)}
-                                style={{
-                                  flex: 1,
-                                  padding: "6px 8px",
-                                  background: "#000000",
-                                  border: "none",
-                                  borderRadius: "var(--radius-sm)",
-                                  color: "#ffffff",
-                                  fontSize: "0.73rem",
-                                  fontWeight: 600,
-                                  cursor: "pointer",
-                                  display: "inline-flex",
-                                  alignItems: "center",
-                                  justifyContent: "center",
-                                  gap: "5px"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  handleOpenBrokerCompanyModal("edit", comp);
                                 }}
-                              >
-                                <Eye size={12} /> Ver Detalles
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => handleOpenBrokerCompanyModal("edit", comp)}
                                 style={{
-                                  flex: 1,
+                                  width: "100%",
                                   padding: "6px 8px",
                                   background: "#ffffff",
                                   border: "1px solid var(--border-color)",
@@ -16386,6 +17478,30 @@ export default function Dashboard() {
                               >
                                 <Edit2 size={12} /> Editar
                               </button>
+                              <button
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  handleOpenCompanyUsersModal(comp);
+                                }}
+                                style={{
+                                  width: "100%",
+                                  padding: "6px 8px",
+                                  background: "#000000",
+                                  border: "none",
+                                  borderRadius: "var(--radius-sm)",
+                                  color: "#ffffff",
+                                  fontSize: "0.73rem",
+                                  fontWeight: 600,
+                                  cursor: "pointer",
+                                  display: "inline-flex",
+                                  alignItems: "center",
+                                  justifyContent: "center",
+                                  gap: "5px"
+                                }}
+                              >
+                                <Users size={12} /> Usuarios ({compBasicUsersCount})
+                              </button>
                             </div>
                           </div>
                         );
@@ -16393,7 +17509,7 @@ export default function Dashboard() {
                     </div>
                   ) : (
                     <div style={{ padding: "20px", textAlign: "center", background: "rgba(0,0,0,0.02)", borderRadius: "var(--radius-md)", color: "var(--text-muted)", fontSize: "0.84rem" }}>
-                      No tienes negocios afiliados todavía. Haz clic en <strong>Nuevo Negocio</strong> o <strong>Vincular Existente</strong> para comenzar.
+                      No tienes negocios afiliados todavía. Haz clic en <strong>Nuevo Negocio</strong> para comenzar.
                     </div>
                   )}
                 </div>
@@ -16413,35 +17529,29 @@ export default function Dashboard() {
                     return uEmp === String(detailComp.idEmpresa || "").trim().toLowerCase();
                   });
 
-                  return (
-                    <div style={{
-                      position: "fixed",
-                      top: 0,
-                      left: 0,
-                      right: 0,
-                      bottom: 0,
-                      background: "rgba(0, 0, 0, 0.55)",
-                      backdropFilter: "blur(3px)",
-                      display: "flex",
-                      alignItems: "center",
-                      justifyContent: "center",
-                      zIndex: 1050,
-                      padding: "16px"
-                    }}>
-                      <div style={{
-                        width: "100%",
-                        maxWidth: "660px",
-                        maxHeight: "90vh",
-                        overflowY: "auto",
-                        background: "#ffffff",
-                        borderRadius: "10px",
-                        border: "1px solid var(--border-color)",
-                        boxShadow: "0 20px 30px rgba(0, 0, 0, 0.18)"
-                      }}>
+                  return renderModalPortal(
+                    <div
+                      onClick={() => setBrokerCompanyDetailsModal(null)}
+                      style={modalOverlayStyle}
+                    >
+                      <div
+                        onClick={(e) => e.stopPropagation()}
+                        style={{
+                          width: "100%",
+                          maxWidth: "660px",
+                          maxHeight: "90vh",
+                          overflowY: "auto",
+                          background: "#ffffff",
+                          borderRadius: "16px",
+                          border: "1px solid var(--border-color)",
+                          boxShadow: "0 18px 40px rgba(15, 23, 42, 0.12)"
+                        }}
+                      >
                         <div style={{
-                          padding: "16px 20px",
-                          background: "#000000",
-                          color: "#ffffff",
+                          padding: "18px 22px",
+                          background: "#ffffff",
+                          color: "var(--text-primary)",
+                          borderBottom: "1px solid var(--border-color)",
                           display: "flex",
                           justifyContent: "space-between",
                           alignItems: "center",
@@ -16452,18 +17562,18 @@ export default function Dashboard() {
                               <img
                                 src={detailComp.logoEmpresa || detailComp.foto_empresa}
                                 alt={detailComp.NombreEmpresa}
-                                style={{ width: "40px", height: "40px", borderRadius: "6px", objectFit: "cover", background: "#ffffff", flexShrink: 0 }}
+                                style={{ width: "40px", height: "40px", borderRadius: "8px", objectFit: "cover", background: "#ffffff", border: "1px solid var(--border-color)", flexShrink: 0 }}
                               />
                             ) : (
-                              <div style={{ width: "40px", height: "40px", borderRadius: "6px", background: "var(--primary)", color: "#ffffff", display: "flex", alignItems: "center", justifyContent: "center", fontWeight: 700, flexShrink: 0 }}>
+                              <div style={{ width: "40px", height: "40px", borderRadius: "8px", background: "rgba(247, 52, 12, 0.1)", color: "var(--primary)", display: "flex", alignItems: "center", justifyContent: "center", fontWeight: 700, flexShrink: 0 }}>
                                 {(detailComp.NombreEmpresa || detailComp.Nombre_Empresa || "N").charAt(0).toUpperCase()}
                               </div>
                             )}
                             <div style={{ minWidth: 0 }}>
-                              <h3 style={{ margin: 0, fontSize: "1rem", fontWeight: 700, color: "#ffffff", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                              <h3 style={{ margin: 0, fontSize: "1.02rem", fontWeight: 700, color: "var(--text-primary)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
                                 {detailComp.NombreEmpresa || detailComp.Nombre_Empresa || detailComp.idEmpresa}
                               </h3>
-                              <div style={{ fontSize: "0.74rem", color: "rgba(255,255,255,0.75)", marginTop: "2px" }}>
+                              <div style={{ fontSize: "0.75rem", color: "var(--text-secondary)", marginTop: "2px" }}>
                                 {detailInAtencion ? "En Atención (Baja)" : "Negocio Activo"} • {getCompanyModalityInfo(detailComp).label}
                               </div>
                             </div>
@@ -16471,9 +17581,9 @@ export default function Dashboard() {
                           <button
                             type="button"
                             onClick={() => setBrokerCompanyDetailsModal(null)}
-                            style={{ background: "transparent", border: "none", color: "#ffffff", fontSize: "1.15rem", cursor: "pointer", lineHeight: 1 }}
+                            style={{ background: "transparent", border: "none", color: "var(--text-muted)", fontSize: "1.15rem", cursor: "pointer", lineHeight: 1 }}
                           >
-                            ✕
+                            <X size={12} />
                           </button>
                         </div>
 
@@ -16666,7 +17776,7 @@ export default function Dashboard() {
                                   Cuentas de Personal ({detailPosStaff.length})
                                 </h4>
                                 <p style={{ margin: "2px 0 0", fontSize: "0.72rem", color: "var(--text-secondary)" }}>
-                                  Accesos en Supabase para el personal de esta empresa.
+                                  Accesos registrados para el personal de esta empresa.
                                 </p>
                               </div>
                               <button
@@ -16717,51 +17827,47 @@ export default function Dashboard() {
                 })()}
 
                 {/* MODAL: CREAR CUENTA RÁPIDA DE PERSONAL / PUNTO DE VENTA (SUPABASE AUTH) */}
-                {brokerPosStaffModalOpen && (
-                  <div style={{
-                    position: "fixed",
-                    top: 0,
-                    left: 0,
-                    width: "100%",
-                    height: "100%",
-                    background: "rgba(0, 0, 0, 0.55)",
-                    display: "flex",
-                    alignItems: "center",
-                    justifyContent: "center",
-                    zIndex: 1100,
-                    padding: "16px"
-                  }}>
-                    <div style={{
-                      width: "100%",
-                      maxWidth: "460px",
-                      background: "#ffffff",
-                      borderRadius: "8px",
-                      border: "1px solid var(--border-color)",
-                      boxShadow: "0 10px 25px rgba(0, 0, 0, 0.15)",
-                      overflow: "hidden"
-                    }}>
+                {brokerPosStaffModalOpen && renderModalPortal(
+                  <div
+                    onClick={() => setBrokerPosStaffModalOpen(false)}
+                    style={modalOverlayStyle}
+                  >
+                    <div
+                      onClick={(e) => e.stopPropagation()}
+                      style={{
+                        width: "100%",
+                        maxWidth: "460px",
+                        maxHeight: "90vh",
+                        overflowY: "auto",
+                        background: "#ffffff",
+                        borderRadius: "16px",
+                        border: "1px solid var(--border-color)",
+                        boxShadow: "0 18px 40px rgba(15, 23, 42, 0.12)"
+                      }}
+                    >
                       <div style={{
-                        padding: "16px 20px",
-                        background: "#000000",
-                        color: "#ffffff",
+                        padding: "18px 22px",
+                        background: "#ffffff",
+                        color: "var(--text-primary)",
+                        borderBottom: "1px solid var(--border-color)",
                         display: "flex",
                         justifyContent: "space-between",
                         alignItems: "center"
                       }}>
                         <div>
-                          <h3 style={{ margin: 0, fontSize: "0.98rem", fontWeight: 700, color: "#ffffff" }}>
+                          <h3 style={{ margin: 0, fontSize: "1rem", fontWeight: 700, color: "var(--text-primary)" }}>
                             Crear Cuenta de Personal
                           </h3>
-                          <p style={{ margin: "2px 0 0", fontSize: "0.74rem", color: "rgba(255,255,255,0.75)" }}>
-                            Cuenta autenticada en Supabase para el personal de la empresa
+                          <p style={{ margin: "2px 0 0", fontSize: "0.74rem", color: "var(--text-secondary)" }}>
+                            Cuenta autenticada para el personal de la empresa
                           </p>
                         </div>
                         <button
                           type="button"
                           onClick={() => setBrokerPosStaffModalOpen(false)}
-                          style={{ background: "transparent", border: "none", color: "#ffffff", fontSize: "1.1rem", cursor: "pointer" }}
+                          style={{ background: "transparent", border: "none", color: "var(--text-muted)", fontSize: "1.1rem", cursor: "pointer" }}
                         >
-                          ✕
+                          <X size={14} />
                         </button>
                       </div>
 
@@ -16844,12 +17950,12 @@ export default function Dashboard() {
                               }}
                               style={{
                                 padding: "0 10px",
-                                background: "#000000",
-                                border: "none",
+                                background: "#f8fafc",
+                                border: "1px solid var(--border-color)",
                                 borderRadius: "6px",
                                 fontSize: "0.75rem",
                                 fontWeight: 600,
-                                color: "#ffffff",
+                                color: "var(--text-primary)",
                                 cursor: "pointer"
                               }}
                             >
@@ -16914,7 +18020,7 @@ export default function Dashboard() {
                               cursor: brokerPosStaffLoading ? "not-allowed" : "pointer"
                             }}
                           >
-                            {brokerPosStaffLoading ? "Creando cuenta..." : "Crear Cuenta en Supabase"}
+                            {brokerPosStaffLoading ? "Creando cuenta..." : "Crear Cuenta"}
                           </button>
                         </div>
                       </form>
@@ -16922,476 +18028,757 @@ export default function Dashboard() {
                   </div>
                 )}
 
-                {/* Search and Company filter bar for Sucursales */}
-                <div className="glass-panel" style={{ padding: "16px 20px", borderRadius: "var(--radius-lg)", display: "flex", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: "12px" }}>
-                  <div style={{ display: "flex", flex: 1, minWidth: "260px", maxWidth: "450px", position: "relative" }}>
-                    <Search size={16} style={{ position: "absolute", left: "12px", top: "50%", transform: "translateY(-50%)", color: "var(--text-muted)" }} />
-                    <input
-                      type="text"
-                      placeholder="Buscar por nombre de sucursal, dirección o negocio..."
-                      value={brokerSucursalSearch}
-                      onChange={e => setBrokerSucursalSearch(e.target.value)}
-                      style={{
-                        width: "100%",
-                        padding: "8px 12px 8px 36px",
-                        borderRadius: "var(--radius-md)",
-                        border: "1px solid var(--border-color)",
-                        background: "var(--bg-primary)",
-                        color: "var(--text-primary)",
-                        fontSize: "0.82rem",
-                        outline: "none"
-                      }}
-                    />
-                  </div>
+                {/* MODAL: USUARIOS DEL NEGOCIO (LISTA + CREAR USUARIO BÁSICO AUTENTICADO) */}
+                {brokerCompanyUsersModalComp && (() => {
+                  const targetComp =
+                    myCompanies.find(
+                      c => String(c.idEmpresa || "").toLowerCase() === String(brokerCompanyUsersModalComp.idEmpresa || "").toLowerCase()
+                    ) || brokerCompanyUsersModalComp;
+                  const targetCompName =
+                    targetComp.NombreEmpresa || targetComp.Nombre_Empresa || targetComp.idEmpresa;
+                  const companyBasicUsers = brokerPosStaffList.filter(u =>
+                    isCompanyBasicUser(u, targetComp.idEmpresa)
+                  );
 
-                  <div style={{ display: "flex", gap: "10px", alignItems: "center", flexWrap: "wrap" }}>
-                    <div style={{ display: "flex", alignItems: "center", gap: "6px" }}>
-                      <Filter size={15} style={{ color: "var(--text-muted)" }} />
-                      <select
-                        value={brokerSucursalCompanyFilter}
-                        onChange={e => setBrokerSucursalCompanyFilter(e.target.value)}
-                        style={{
-                          padding: "8px 12px",
-                          borderRadius: "var(--radius-md)",
-                          border: "1px solid var(--border-color)",
-                          background: "var(--bg-primary)",
-                          color: "var(--text-primary)",
-                          fontSize: "0.82rem",
-                          fontWeight: 500,
-                          cursor: "pointer",
-                          outline: "none"
-                        }}
-                      >
-                        <option value="all">Todos los Negocios ({myCompanies.length})</option>
-                        {myCompanies.map(c => (
-                          <option key={c.idEmpresa} value={c.idEmpresa}>
-                            {c.NombreEmpresa || c.Nombre_Empresa || c.idEmpresa}
-                          </option>
-                        ))}
-                      </select>
-                    </div>
-
-                    <button
-                      type="button"
-                      onClick={() => {
-                        const targetComp = brokerSucursalCompanyFilter !== "all"
-                          ? myCompanies.find(c => c.idEmpresa === brokerSucursalCompanyFilter)
-                          : myCompanies[0];
-                        handleOpenCreateSucursalForCompany(
-                          targetComp ? targetComp.idEmpresa : "",
-                          targetComp ? (targetComp.NombreEmpresa || targetComp.Nombre_Empresa) : ""
-                        );
-                      }}
-                      style={{
-                        padding: "7px 12px",
-                        background: "var(--primary)",
-                        border: "none",
-                        borderRadius: "var(--radius-sm)",
-                        color: "#ffffff",
-                        fontSize: "0.76rem",
-                        fontWeight: 600,
-                        cursor: "pointer",
-                        display: "inline-flex",
-                        alignItems: "center",
-                        gap: "5px"
-                      }}
+                  return renderModalPortal(
+                    <div
+                      onClick={() => setBrokerCompanyUsersModalComp(null)}
+                      style={modalOverlayStyle}
                     >
-                      <Plus size={13} /> Nueva Sucursal
-                    </button>
-
-                    {(brokerSucursalSearch || brokerSucursalCompanyFilter !== "all") && (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setBrokerSucursalSearch("");
-                          setBrokerSucursalCompanyFilter("all");
-                        }}
+                      <div
+                        onClick={(e) => e.stopPropagation()}
                         style={{
-                          padding: "8px 12px",
-                          background: "rgba(0, 0, 0, 0.04)",
+                          width: "100%",
+                          maxWidth: "540px",
+                          maxHeight: "90vh",
+                          overflowY: "auto",
+                          background: "#ffffff",
+                          borderRadius: "16px",
                           border: "1px solid var(--border-color)",
-                          borderRadius: "var(--radius-md)",
-                          color: "var(--text-secondary)",
-                          fontSize: "0.8rem",
-                          fontWeight: 600,
-                          cursor: "pointer"
+                          boxShadow: "0 18px 40px rgba(15, 23, 42, 0.12)"
                         }}
                       >
-                        Limpiar Filtros
-                      </button>
-                    )}
-                  </div>
-                </div>
+                        <div style={{
+                          padding: "18px 22px",
+                          background: "#ffffff",
+                          color: "var(--text-primary)",
+                          borderBottom: "1px solid var(--border-color)",
+                          display: "flex",
+                          justifyContent: "space-between",
+                          alignItems: "center",
+                          gap: "12px"
+                        }}>
+                          <div>
+                            <h3 style={{ margin: 0, fontSize: "1rem", fontWeight: 700, color: "var(--text-primary)", display: "flex", alignItems: "center", gap: "8px" }}>
+                              <Users size={17} style={{ color: "var(--primary)" }} /> Usuarios de {targetCompName}
+                            </h3>
+                            <p style={{ margin: "3px 0 0", fontSize: "0.73rem", color: "var(--text-secondary)" }}>
+                              Cuentas autenticadas con rango mínimo (Dueño o Personal, sin permisos de administrador, broker ni conductor)
+                            </p>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => setBrokerCompanyUsersModalComp(null)}
+                            style={{ background: "transparent", border: "none", color: "var(--text-muted)", fontSize: "1.1rem", cursor: "pointer", lineHeight: 1 }}
+                          >
+                            <X size={12} />
+                          </button>
+                        </div>
 
-                {/* SUCURSALES GRID (Direct view of Branches) */}
-                <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(300px, 1fr))", gap: "14px" }}>
-                  {filteredSucursales.map(s => {
-                    const comp = superAdminCompanies.find(c => 
-                      String(c.idEmpresa || "").toLowerCase() === String(s.IDEmpresa || "").toLowerCase()
-                    );
-
-                    const sucFotos = Array.isArray(s.FotosSucursales) 
-                      ? s.FotosSucursales 
-                      : (Array.isArray(s.FotosSucursal) ? s.FotosSucursal : []);
-
-                    let rawTarifas = s.Tarifas;
-                    if (typeof rawTarifas === "string") {
-                      try { rawTarifas = JSON.parse(rawTarifas); } catch { rawTarifas = []; }
-                    }
-                    if (!Array.isArray(rawTarifas)) rawTarifas = [];
-                    const visibleTarifas = rawTarifas.filter((t: any) => !t?.estado_atencion && t?.status !== "Atención");
-                    const sucInAtencion = isSucursalMarkedAtencion(s);
- 
-                     return (
-                      <div 
-                        key={s.IDSucursal} 
-                        className="glass-panel" 
-                        style={{ 
-                          padding: "22px", 
-                          borderRadius: "var(--radius-lg)", 
-                          display: "flex", 
-                          flexDirection: "column", 
-                          gap: "16px",
-                          border: sucInAtencion ? "2px solid var(--primary)" : "1px solid var(--border-color)",
-                          background: sucInAtencion ? "rgba(247, 52, 12, 0.02)" : "#ffffff",
-                          boxShadow: "0 2px 8px rgba(0, 0, 0, 0.04)"
-                        }}
-                      >
-                        {/* Sucursal Title & Company Badge */}
-                        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: "12px", borderBottom: "1px solid var(--border-color)", paddingBottom: "14px", flexWrap: "wrap" }}>
-                          <div style={{ display: "flex", gap: "12px", alignItems: "center" }}>
-                            <div style={{
-                              width: "44px",
-                              height: "44px",
-                              borderRadius: "var(--radius-md)",
-                              background: sucInAtencion ? "var(--primary)" : "#000000",
-                              color: "#ffffff",
-                              display: "flex",
-                              alignItems: "center",
-                              justifyContent: "center",
-                              flexShrink: 0
-                            }}>
-                              <Store size={22} style={{ color: "#ffffff" }} />
+                        <div style={{ padding: "18px 20px", display: "flex", flexDirection: "column", gap: "18px" }}>
+                          {/* Lista de usuarios registrados */}
+                          <div>
+                            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "8px" }}>
+                              <h4 style={{ margin: 0, fontSize: "0.86rem", fontWeight: 700, color: "#000000" }}>
+                                Usuarios Registrados ({companyBasicUsers.length})
+                              </h4>
                             </div>
-                            <div>
-                              <div style={{ display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap" }}>
-                                <h3 style={{ margin: 0, fontSize: "1.05rem", fontWeight: 700, color: "var(--text-primary)" }}>
-                                  {s.NombreSucursal || "Sucursal"}
-                                </h3>
-                                <span style={{
-                                  fontSize: "0.68rem",
-                                  fontWeight: 600,
-                                  padding: "2px 6px",
-                                  borderRadius: "4px",
-                                  background: sucInAtencion ? "var(--primary)" : "#f1f5f9",
-                                  color: sucInAtencion ? "#ffffff" : "var(--text-primary)",
-                                  whiteSpace: "nowrap"
-                                }}>
-                                  {sucInAtencion ? "Atención" : "Activa"}
-                                </span>
+
+                            {companyBasicUsers.length === 0 ? (
+                              <div style={{
+                                padding: "14px",
+                                borderRadius: "6px",
+                                border: "1px dashed var(--border-color)",
+                                background: "#f8fafc",
+                                fontSize: "0.78rem",
+                                color: "var(--text-muted)",
+                                textAlign: "center"
+                              }}>
+                                Este negocio aún no tiene usuarios registrados. Agrega uno en el formulario de abajo.
                               </div>
-                              <div style={{ display: "flex", alignItems: "center", gap: "8px", marginTop: "4px", flexWrap: "wrap" }}>
-                                <span style={{
-                                  fontSize: "0.72rem",
-                                  padding: "2px 8px",
-                                  borderRadius: "4px",
-                                  fontWeight: 600,
-                                  background: "rgba(0, 0, 0, 0.05)",
-                                  color: "var(--text-primary)"
-                                }}>
-                                  Negocio: <strong>{comp?.NombreEmpresa || comp?.Nombre_Empresa || s.IDEmpresa}</strong>
-                                </span>
-                                {Array.isArray(s.TelefonosSucursal) && s.TelefonosSucursal[0] && (
-                                  <span style={{
-                                    fontSize: "0.72rem",
-                                    padding: "2px 8px",
-                                    borderRadius: "4px",
-                                    fontWeight: 600,
-                                    background: "rgba(0, 0, 0, 0.04)",
-                                    color: "var(--text-secondary)"
-                                  }}>
-                                    Tel: {s.TelefonosSucursal[0]}
-                                  </span>
-                                )}
-                                <span style={{ fontSize: "0.68rem", color: "var(--text-muted)", fontFamily: "var(--font-mono)" }}>
-                                  ID: {s.IDSucursal?.slice(0, 8)}...
-                                </span>
+                            ) : (
+                              <div style={{ display: "flex", flexDirection: "column", gap: "6px", maxHeight: "200px", overflowY: "auto" }}>
+                                {companyBasicUsers.map((u: any) => (
+                                  <div
+                                    key={u.IDUser || u.mail}
+                                    style={{
+                                      display: "flex",
+                                      justifyContent: "space-between",
+                                      alignItems: "center",
+                                      gap: "10px",
+                                      padding: "9px 12px",
+                                      borderRadius: "6px",
+                                      border: "1px solid var(--border-color)",
+                                      background: "#f8fafc"
+                                    }}
+                                  >
+                                    <div style={{ minWidth: 0 }}>
+                                      <div style={{ fontSize: "0.82rem", fontWeight: 600, color: "#000000", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                                        {u.name || "Usuario"}
+                                      </div>
+                                      <div style={{ fontSize: "0.73rem", color: "var(--text-secondary)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                                        {u.mail}
+                                      </div>
+                                    </div>
+                                    <span style={{
+                                      fontSize: "0.68rem",
+                                      padding: "2px 8px",
+                                      borderRadius: "4px",
+                                      fontWeight: 600,
+                                      background: "#ffffff",
+                                      border: "1px solid var(--border-color)",
+                                      color: "#000000",
+                                      whiteSpace: "nowrap",
+                                      flexShrink: 0
+                                    }}>
+                                      {u.Rol || "Personal"}
+                                    </span>
+                                  </div>
+                                ))}
                               </div>
-                            </div>
+                            )}
                           </div>
 
-                          <div style={{ display: "flex", gap: "6px", alignItems: "center", flexWrap: "wrap" }}>
+                          {/* Formulario para agregar nuevo usuario básico autenticado */}
+                          <form
+                            onSubmit={handleCreateCompanyBasicUser}
+                            style={{
+                              borderTop: "1px solid var(--border-color)",
+                              paddingTop: "16px",
+                              display: "flex",
+                              flexDirection: "column",
+                              gap: "12px"
+                            }}
+                          >
+                            <div>
+                              <h4 style={{ margin: 0, fontSize: "0.86rem", fontWeight: 700, color: "#000000", display: "flex", alignItems: "center", gap: "6px" }}>
+                                <UserPlus size={14} style={{ color: "var(--primary)" }} /> Agregar Nuevo Usuario
+                              </h4>
+                              <p style={{ margin: "2px 0 0", fontSize: "0.72rem", color: "var(--text-secondary)" }}>
+                                Se creará la cuenta con acceso como <strong>Dueño</strong> o <strong>Personal</strong> (sin acceso admin, broker ni conductor).
+                              </p>
+                            </div>
+
+                            {brokerBasicUserError && (
+                              <div style={{ padding: "9px 12px", borderRadius: "6px", background: "rgba(247, 52, 12, 0.08)", border: "1px solid rgba(247, 52, 12, 0.25)", color: "#F7340C", fontSize: "0.78rem", fontWeight: 600 }}>
+                                {brokerBasicUserError}
+                              </div>
+                            )}
+                            {brokerBasicUserSuccess && (
+                              <div style={{ padding: "9px 12px", borderRadius: "6px", background: "#f8fafc", border: "1px solid #000000", color: "#000000", fontSize: "0.78rem", fontWeight: 600 }}>
+                                {brokerBasicUserSuccess}
+                              </div>
+                            )}
+
+                            <div style={{ display: "grid", gridTemplateColumns: "1.4fr 1fr", gap: "10px" }}>
+                              <div className={styles.formGroup} style={{ margin: 0 }}>
+                                <label className={styles.inputLabel}>Nombre / Alias (Opcional)</label>
+                                <input
+                                  type="text"
+                                  placeholder="Ej. Juan Pérez"
+                                  className={styles.formInput}
+                                  value={brokerBasicUserName}
+                                  onChange={e => setBrokerBasicUserName(e.target.value)}
+                                  disabled={brokerBasicUserLoading}
+                                />
+                              </div>
+
+                              <div className={styles.formGroup} style={{ margin: 0 }}>
+                                <label className={styles.inputLabel}>Rol *</label>
+                                <select
+                                  className={styles.formInput}
+                                  value={brokerBasicUserRole}
+                                  onChange={e => setBrokerBasicUserRole(e.target.value as "Personal" | "Dueño")}
+                                  disabled={brokerBasicUserLoading}
+                                >
+                                  <option value="Personal">Personal</option>
+                                  <option value="Dueño">Dueño</option>
+                                </select>
+                              </div>
+                            </div>
+
+                            <div className={styles.formGroup} style={{ margin: 0 }}>
+                              <label className={styles.inputLabel}>Correo Electrónico *</label>
+                              <input
+                                type="email"
+                                required
+                                placeholder="usuario@negocio.com"
+                                className={styles.formInput}
+                                value={brokerBasicUserEmail}
+                                onChange={e => setBrokerBasicUserEmail(e.target.value)}
+                                disabled={brokerBasicUserLoading}
+                              />
+                            </div>
+
+                            <div className={styles.formGroup} style={{ margin: 0 }}>
+                              <label className={styles.inputLabel}>Contraseña (mín. 6 caracteres) *</label>
+                              <div style={{ display: "flex", gap: "6px" }}>
+                                <input
+                                  type={showBrokerBasicUserPassword ? "text" : "password"}
+                                  required
+                                  minLength={6}
+                                  placeholder="Contraseña de acceso"
+                                  className={styles.formInput}
+                                  style={{ flex: 1 }}
+                                  value={brokerBasicUserPassword}
+                                  onChange={e => setBrokerBasicUserPassword(e.target.value)}
+                                  disabled={brokerBasicUserLoading}
+                                />
+                                <button
+                                  type="button"
+                                  onClick={() => setShowBrokerBasicUserPassword(prev => !prev)}
+                                  style={{
+                                    padding: "0 10px",
+                                    background: "#f8fafc",
+                                    border: "1px solid var(--border-color)",
+                                    borderRadius: "6px",
+                                    fontSize: "0.75rem",
+                                    fontWeight: 600,
+                                    color: "#000000",
+                                    cursor: "pointer"
+                                  }}
+                                >
+                                  {showBrokerBasicUserPassword ? "Ocultar" : "Ver"}
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    const randomPass = "Usr" + Math.floor(100000 + Math.random() * 900000);
+                                    setBrokerBasicUserPassword(randomPass);
+                                    setShowBrokerBasicUserPassword(true);
+                                  }}
+                                  style={{
+                                    padding: "0 12px",
+                                    background: "#f8fafc",
+                                    border: "1px solid var(--border-color)",
+                                    borderRadius: "8px",
+                                    fontSize: "0.75rem",
+                                    fontWeight: 600,
+                                    color: "var(--text-primary)",
+                                    cursor: "pointer"
+                                  }}
+                                >
+                                  Generar
+                                </button>
+                              </div>
+                            </div>
+
+                            <div style={{ display: "flex", justifyContent: "flex-end", gap: "8px", paddingTop: "8px" }}>
+                              <button
+                                type="button"
+                                onClick={() => setBrokerCompanyUsersModalComp(null)}
+                                style={{
+                                  padding: "8px 14px",
+                                  background: "#ffffff",
+                                  border: "1px solid var(--border-color)",
+                                  borderRadius: "8px",
+                                  fontSize: "0.8rem",
+                                  fontWeight: 600,
+                                  color: "var(--text-primary)",
+                                  cursor: "pointer"
+                                }}
+                              >
+                                Cerrar
+                              </button>
+                              <button
+                                type="submit"
+                                disabled={brokerBasicUserLoading}
+                                style={{
+                                  padding: "8px 16px",
+                                  background: "var(--primary)",
+                                  border: "none",
+                                  borderRadius: "8px",
+                                  fontSize: "0.8rem",
+                                  fontWeight: 700,
+                                  color: "#ffffff",
+                                  cursor: brokerBasicUserLoading ? "not-allowed" : "pointer"
+                                }}
+                              >
+                                {brokerBasicUserLoading ? "Creando usuario..." : "Agregar Usuario"}
+                              </button>
+                            </div>
+                          </form>
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })()}
+
+                {/* SECCIÓN 2: SUCURSALES DEL NEGOCIO SELECCIONADO (CARRUSEL HORIZONTAL / BLANCO SIN SELECCIÓN) */}
+                <div className="glass-panel" style={{ padding: "18px 20px", borderTop: "3px solid var(--primary)", display: "flex", flexDirection: "column", gap: "14px" }}>
+                  <div style={{ display: "flex", flexWrap: "wrap", justifyContent: "space-between", alignItems: "center", gap: "12px", borderBottom: "1px solid var(--border-color)", paddingBottom: "12px" }}>
+                    <h3 style={{ margin: 0, fontSize: "1rem", fontWeight: 700, color: "var(--text-primary)" }}>
+                      {selectedCompany
+                        ? `Sucursales de ${selectedCompanyName} (${filteredSucursales.length})`
+                        : "Sucursales del Negocio"}
+                    </h3>
+
+                    <div style={{ display: "flex", gap: "8px", alignItems: "center", flexWrap: "wrap" }}>
+                      {selectedCompany && filteredSucursales.length > 0 && renderCarouselNavButtons(brokerSucursalesCarouselRef, "sucursales")}
+
+                      {selectedCompany && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            handleOpenCreateSucursalForCompany(
+                              selectedCompany.idEmpresa,
+                              selectedCompanyName
+                            );
+                          }}
+                          style={{
+                            padding: "7px 12px",
+                            background: "var(--primary)",
+                            border: "none",
+                            borderRadius: "var(--radius-sm)",
+                            color: "#ffffff",
+                            fontSize: "0.76rem",
+                            fontWeight: 600,
+                            cursor: "pointer",
+                            display: "inline-flex",
+                            alignItems: "center",
+                            gap: "5px"
+                          }}
+                        >
+                          <Plus size={13} /> Nueva Sucursal
+                        </button>
+                      )}
+                    </div>
+                  </div>
+
+                  {!selectedCompany ? (
+                    <div style={{
+                      padding: "44px 20px",
+                      borderRadius: "var(--radius-md)",
+                      border: "1.5px dashed var(--border-color)",
+                      background: "rgba(0, 0, 0, 0.015)",
+                      textAlign: "center",
+                      display: "flex",
+                      flexDirection: "column",
+                      alignItems: "center",
+                      gap: "8px"
+                    }}>
+                      <Store size={34} style={{ color: "var(--text-muted)", opacity: 0.55 }} />
+                      <div style={{ fontSize: "0.94rem", fontWeight: 700, color: "var(--text-primary)" }}>
+                        Ningún negocio seleccionado
+                      </div>
+                      <p style={{ margin: 0, maxWidth: "460px", fontSize: "0.8rem", color: "var(--text-muted)", lineHeight: 1.45 }}>
+                        {myCompanies.length > 0
+                          ? "Este recuadro permanece en blanco hasta que selecciones un negocio en el carrusel de arriba para ver o editar sus sucursales."
+                          : "Primero crea o vincula un negocio en la parte superior para poder registrar sus sucursales aquí."}
+                      </p>
+                    </div>
+                  ) : (
+                    <>
+                      {/* Barra de búsqueda dentro del negocio seleccionado */}
+                      <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: "10px" }}>
+                        <div style={{ display: "flex", flex: 1, minWidth: "240px", maxWidth: "460px", position: "relative" }}>
+                          <Search size={15} style={{ position: "absolute", left: "12px", top: "50%", transform: "translateY(-50%)", color: "var(--text-muted)" }} />
+                          <input
+                            type="text"
+                            placeholder={`Buscar sucursal por nombre o dirección en ${selectedCompanyName}...`}
+                            value={brokerSucursalSearch}
+                            onChange={e => setBrokerSucursalSearch(e.target.value)}
+                            style={{
+                              width: "100%",
+                              padding: "8px 12px 8px 34px",
+                              borderRadius: "var(--radius-sm)",
+                              border: "1px solid var(--border-color)",
+                              background: "var(--bg-primary)",
+                              color: "var(--text-primary)",
+                              fontSize: "0.8rem",
+                              outline: "none"
+                            }}
+                          />
+                        </div>
+                        {brokerSucursalSearch && (
+                          <button
+                            type="button"
+                            onClick={() => setBrokerSucursalSearch("")}
+                            style={{
+                              padding: "7px 12px",
+                              background: "rgba(0, 0, 0, 0.04)",
+                              border: "1px solid var(--border-color)",
+                              borderRadius: "var(--radius-sm)",
+                              color: "var(--text-secondary)",
+                              fontSize: "0.76rem",
+                              fontWeight: 600,
+                              cursor: "pointer"
+                            }}
+                          >
+                            Limpiar búsqueda
+                          </button>
+                        )}
+                      </div>
+
+                      {/* SUCURSALES CARRUSEL HORIZONTAL */}
+                      {filteredSucursales.length > 0 ? (
+                        <div
+                          ref={brokerSucursalesCarouselRef}
+                          style={{
+                            display: "flex",
+                            flexDirection: "row",
+                            gap: "14px",
+                            width: "100%",
+                            minWidth: 0,
+                            overflowX: "auto",
+                            scrollSnapType: "x mandatory",
+                            paddingBottom: "8px",
+                            WebkitOverflowScrolling: "touch"
+                          }}
+                        >
+                          {filteredSucursales.map(s => {
+                            const comp = selectedCompany;
+
+                            const sucFotos = Array.isArray(s.FotosSucursales)
+                              ? s.FotosSucursales
+                              : (Array.isArray(s.FotosSucursal) ? s.FotosSucursal : []);
+
+                            let rawTarifas = s.Tarifas;
+                            if (typeof rawTarifas === "string") {
+                              try { rawTarifas = JSON.parse(rawTarifas); } catch { rawTarifas = []; }
+                            }
+                            if (!Array.isArray(rawTarifas)) rawTarifas = [];
+                            const visibleTarifas = rawTarifas.filter((t: any) => !t?.estado_atencion && t?.status !== "Atención");
+                            const sucInAtencion = isSucursalMarkedAtencion(s);
+
+                            return (
+                              <div
+                                key={s.IDSucursal}
+                                className="glass-panel"
+                                style={{
+                                  flex: "0 0 min(380px, 88vw)",
+                                  scrollSnapAlign: "start",
+                                  padding: "18px 20px",
+                                  borderRadius: "var(--radius-lg)",
+                                  display: "flex",
+                                  flexDirection: "column",
+                                  gap: "14px",
+                                  border: sucInAtencion ? "2px solid var(--primary)" : "1px solid var(--border-color)",
+                                  background: sucInAtencion ? "rgba(247, 52, 12, 0.02)" : "#ffffff",
+                                  boxShadow: "0 2px 8px rgba(0, 0, 0, 0.04)"
+                                }}
+                              >
+                                {/* Sucursal Title & Company Badge */}
+                                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: "12px", borderBottom: "1px solid var(--border-color)", paddingBottom: "12px", flexWrap: "wrap" }}>
+                                  <div style={{ display: "flex", gap: "12px", alignItems: "center" }}>
+                                    <div style={{
+                                      width: "42px",
+                                      height: "42px",
+                                      borderRadius: "var(--radius-md)",
+                                      background: sucInAtencion ? "var(--primary)" : "#000000",
+                                      color: "#ffffff",
+                                      display: "flex",
+                                      alignItems: "center",
+                                      justifyContent: "center",
+                                      flexShrink: 0
+                                    }}>
+                                      <Store size={20} style={{ color: "#ffffff" }} />
+                                    </div>
+                                    <div>
+                                      <div style={{ display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap" }}>
+                                        <h3 style={{ margin: 0, fontSize: "1rem", fontWeight: 700, color: "var(--text-primary)" }}>
+                                          {s.NombreSucursal || "Sucursal"}
+                                        </h3>
+                                        <span style={{
+                                          fontSize: "0.68rem",
+                                          fontWeight: 600,
+                                          padding: "2px 6px",
+                                          borderRadius: "4px",
+                                          background: sucInAtencion ? "var(--primary)" : "#f1f5f9",
+                                          color: sucInAtencion ? "#ffffff" : "var(--text-primary)",
+                                          whiteSpace: "nowrap"
+                                        }}>
+                                          {sucInAtencion ? "Atención" : "Activa"}
+                                        </span>
+                                      </div>
+                                      <div style={{ display: "flex", alignItems: "center", gap: "8px", marginTop: "4px", flexWrap: "wrap" }}>
+                                        <span style={{
+                                          fontSize: "0.72rem",
+                                          padding: "2px 8px",
+                                          borderRadius: "4px",
+                                          fontWeight: 600,
+                                          background: "rgba(247, 52, 12, 0.08)",
+                                          color: "var(--primary)"
+                                        }}>
+                                          Sucursal de: <strong>{comp?.NombreEmpresa || comp?.Nombre_Empresa || s.IDEmpresa}</strong>
+                                        </span>
+                                        {Array.isArray(s.TelefonosSucursal) && s.TelefonosSucursal[0] && (
+                                          <span style={{
+                                            fontSize: "0.72rem",
+                                            padding: "2px 8px",
+                                            borderRadius: "4px",
+                                            fontWeight: 600,
+                                            background: "rgba(0, 0, 0, 0.04)",
+                                            color: "var(--text-secondary)"
+                                          }}>
+                                            Tel: {s.TelefonosSucursal[0]}
+                                          </span>
+                                        )}
+                                        <span style={{ fontSize: "0.68rem", color: "var(--text-muted)", fontFamily: "var(--font-mono)" }}>
+                                          ID: {s.IDSucursal?.slice(0, 8)}...
+                                        </span>
+                                      </div>
+                                    </div>
+                                  </div>
+
+                                  <div style={{ display: "flex", gap: "6px", alignItems: "center", flexWrap: "wrap", width: "100%" }}>
+                                    <button
+                                      type="button"
+                                      onClick={() => handleOpenEditSucursal(s)}
+                                      style={{
+                                        padding: "7px 12px",
+                                        background: "#000000",
+                                        border: "none",
+                                        borderRadius: "var(--radius-sm)",
+                                        color: "#ffffff",
+                                        fontSize: "0.76rem",
+                                        fontWeight: 600,
+                                        cursor: "pointer",
+                                        display: "inline-flex",
+                                        alignItems: "center",
+                                        gap: "5px",
+                                        whiteSpace: "nowrap"
+                                      }}
+                                    >
+                                      <Edit2 size={13} /> Editar Sucursal y Tarifas
+                                    </button>
+                                    {sucInAtencion && (
+                                      <button
+                                        type="button"
+                                        onClick={() => handleRestoreFromAtencion("sucursal", s)}
+                                        title="Quitar marca de Atención y reactivar sucursal"
+                                        style={{
+                                          padding: "7px 10px",
+                                          background: "#000000",
+                                          border: "none",
+                                          borderRadius: "var(--radius-sm)",
+                                          color: "#ffffff",
+                                          fontSize: "0.75rem",
+                                          fontWeight: 600,
+                                          cursor: "pointer",
+                                          display: "inline-flex",
+                                          alignItems: "center",
+                                          gap: "4px"
+                                        }}
+                                      >
+                                        <CheckCircle2 size={13} /> Quitar Atención
+                                      </button>
+                                    )}
+                                  </div>
+                                </div>
+
+                                {sucInAtencion && (
+                                  <div style={{ padding: "8px 12px", borderRadius: "var(--radius-sm)", background: "rgba(247, 52, 12, 0.1)", border: "1px solid rgba(247, 52, 12, 0.25)", color: "var(--primary)", fontSize: "0.76rem", fontWeight: 600, display: "flex", alignItems: "center", gap: "6px" }}>
+                                    <AlertCircle size={14} /> Esta sucursal está marcada en estado <strong>Atención</strong> para que el Super Administrador proceda con su eliminación.
+                                  </div>
+                                )}
+
+                                {/* 1. Ubicación Física */}
+                                <div style={{ background: "rgba(0, 0, 0, 0.02)", padding: "12px", borderRadius: "var(--radius-md)", border: "1px solid var(--border-color)", display: "flex", flexDirection: "column", gap: "6px" }}>
+                                  <div style={{ fontSize: "0.72rem", fontWeight: 700, textTransform: "uppercase", color: "var(--text-muted)", display: "flex", alignItems: "center", gap: "5px" }}>
+                                    <MapPin size={13} style={{ color: "var(--primary)" }} /> Ubicación de la Sucursal
+                                  </div>
+                                  <div style={{ fontSize: "0.84rem", color: "var(--text-primary)", fontWeight: 500 }}>
+                                    {s.DireccionSucursal || "Dirección física no especificada"}
+                                  </div>
+                                  {(s.Latitud !== null && s.Latitud !== undefined && s.Longitud !== null && s.Longitud !== undefined) ? (
+                                    <div style={{ fontSize: "0.72rem", color: "var(--text-muted)", fontFamily: "var(--font-mono)" }}>
+                                      Coordenadas: Lat {s.Latitud} • Lng {s.Longitud}
+                                    </div>
+                                  ) : (
+                                    <div style={{ fontSize: "0.72rem", color: "var(--primary)", fontWeight: 600 }}>
+                                      Coordenadas GPS pendientes de configurar
+                                    </div>
+                                  )}
+                                </div>
+
+                                {/* 2. Link de Google Maps */}
+                                <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", fontSize: "0.78rem" }}>
+                                  <span style={{ color: "var(--text-secondary)", fontWeight: 600 }}>Google Maps:</span>
+                                  {s.LinkGoogleMaps ? (
+                                    <a
+                                      href={s.LinkGoogleMaps}
+                                      target="_blank"
+                                      rel="noopener noreferrer"
+                                      style={{
+                                        display: "inline-flex",
+                                        alignItems: "center",
+                                        gap: "5px",
+                                        color: "var(--primary)",
+                                        textDecoration: "underline",
+                                        fontWeight: 600,
+                                        fontSize: "0.78rem"
+                                      }}
+                                    >
+                                      <ExternalLink size={13} /> Abrir en Google Maps
+                                    </a>
+                                  ) : (
+                                    <span style={{ color: "var(--text-muted)", fontStyle: "italic", fontSize: "0.75rem" }}>
+                                      Sin enlace asignado
+                                    </span>
+                                  )}
+                                </div>
+
+                                {/* 3. Fotos de la Sucursal */}
+                                <div>
+                                  <div style={{ fontSize: "0.75rem", fontWeight: 700, color: "var(--text-primary)", marginBottom: "8px", display: "flex", alignItems: "center", justifyContent: "space-between" }}>
+                                    <span style={{ display: "flex", alignItems: "center", gap: "6px" }}>
+                                      <ImageIcon size={14} style={{ color: "var(--primary)" }} />
+                                      Fotos de la Sucursal
+                                    </span>
+                                    <span style={{ fontSize: "0.72rem", color: "var(--text-muted)" }}>
+                                      {sucFotos.length} {sucFotos.length === 1 ? "foto" : "fotos"}
+                                    </span>
+                                  </div>
+                                  {sucFotos.length > 0 ? (
+                                    <div style={{ display: "flex", gap: "8px", overflowX: "auto", paddingBottom: "4px" }}>
+                                      {sucFotos.map((url: string, pIdx: number) => (
+                                        <a key={pIdx} href={url} target="_blank" rel="noopener noreferrer" style={{ display: "block", flexShrink: 0 }}>
+                                          <img
+                                            src={url}
+                                            alt={`Foto ${pIdx + 1}`}
+                                            style={{
+                                              width: "56px",
+                                              height: "56px",
+                                              borderRadius: "6px",
+                                              objectFit: "cover",
+                                              border: "1px solid var(--border-color)"
+                                            }}
+                                          />
+                                        </a>
+                                      ))}
+                                    </div>
+                                  ) : (
+                                    <div style={{ padding: "10px", background: "rgba(0,0,0,0.02)", borderRadius: "var(--radius-sm)", textAlign: "center", fontSize: "0.75rem", color: "var(--text-muted)" }}>
+                                      Sin fotografías de la sucursal
+                                    </div>
+                                  )}
+                                </div>
+
+                                {/* 4. Tarifas de Envío Configuradas (Columna JSON) */}
+                                <div style={{ borderTop: "1px solid var(--border-color)", paddingTop: "12px" }}>
+                                  <div style={{ fontSize: "0.75rem", fontWeight: 700, color: "var(--text-primary)", marginBottom: "8px", display: "flex", alignItems: "center", gap: "6px" }}>
+                                    <Percent size={14} style={{ color: "var(--primary)" }} />
+                                    Tarifas de Envío Configuradas
+                                  </div>
+                                  {visibleTarifas.length > 0 ? (
+                                    <div style={{ display: "flex", flexWrap: "wrap", gap: "6px" }}>
+                                      {visibleTarifas.map((t: any, tIdx: number) => {
+                                        if (t.km_extra || t.precio_por_km !== undefined) {
+                                          return (
+                                            <span
+                                              key={tIdx}
+                                              style={{
+                                                background: "#000000",
+                                                color: "#ffffff",
+                                                padding: "4px 10px",
+                                                borderRadius: "6px",
+                                                fontSize: "0.75rem",
+                                                fontWeight: 700
+                                              }}
+                                            >
+                                              Km extra: +${t.precio_por_km || 10}/km
+                                            </span>
+                                          );
+                                        }
+                                        return (
+                                          <span
+                                            key={tIdx}
+                                            style={{
+                                              background: "rgba(247, 52, 12, 0.08)",
+                                              border: "1px solid rgba(247, 52, 12, 0.25)",
+                                              color: "var(--primary)",
+                                              padding: "4px 10px",
+                                              borderRadius: "6px",
+                                              fontSize: "0.75rem",
+                                              fontWeight: 700
+                                            }}
+                                          >
+                                            {t.min_km} - {t.max_km} km: ${t.precio}
+                                          </span>
+                                        );
+                                      })}
+                                    </div>
+                                  ) : (
+                                    <div style={{ padding: "8px", background: "rgba(0,0,0,0.02)", borderRadius: "var(--radius-sm)", fontSize: "0.75rem", color: "var(--text-muted)" }}>
+                                      Sin tarifas configuradas para esta sucursal
+                                    </div>
+                                  )}
+                                </div>
+                              </div>
+                            );
+                          })}
+                        </div>
+                      ) : (
+                        <div style={{ padding: "36px 20px", borderRadius: "var(--radius-md)", border: "1px dashed var(--border-color)", background: "rgba(0,0,0,0.015)", textAlign: "center" }}>
+                          <Store size={32} style={{ color: "var(--text-muted)", margin: "0 auto 10px", display: "block", opacity: 0.5 }} />
+                          <div style={{ fontWeight: 700, color: "var(--text-primary)", marginBottom: "4px" }}>
+                            {brokerSucursalSearch
+                              ? "No se encontraron sucursales con esa búsqueda."
+                              : `${selectedCompanyName} aún no tiene sucursales registradas.`}
+                          </div>
+                          <div style={{ fontSize: "0.82rem", color: "var(--text-muted)", marginBottom: "14px" }}>
+                            {brokerSucursalSearch
+                              ? "Intenta modificando los términos de búsqueda."
+                              : "Agrega la primera sucursal o crea una cuenta de personal para este negocio."}
+                          </div>
+                          <div style={{ display: "flex", justifyContent: "center", gap: "8px", flexWrap: "wrap" }}>
                             <button
                               type="button"
-                              onClick={() => handleOpenEditSucursal(s)}
+                              onClick={() => handleOpenBrokerPosStaffModal(selectedCompany.idEmpresa)}
                               style={{
                                 padding: "7px 12px",
-                                background: "#000000",
-                                border: "none",
+                                background: "#ffffff",
+                                border: "1px solid #000000",
                                 borderRadius: "var(--radius-sm)",
-                                color: "#ffffff",
-                                fontSize: "0.76rem",
+                                color: "#000000",
+                                fontSize: "0.78rem",
                                 fontWeight: 600,
                                 cursor: "pointer",
                                 display: "inline-flex",
                                 alignItems: "center",
-                                gap: "5px",
-                                whiteSpace: "nowrap"
+                                gap: "5px"
                               }}
                             >
-                              <Edit2 size={13} /> Editar Sucursal y Tarifas
+                              <UserPlus size={13} /> + Cuenta de Personal
                             </button>
-                            {sucInAtencion ? (
-                              <button
-                                type="button"
-                                onClick={() => handleRestoreFromAtencion("sucursal", s)}
-                                title="Quitar marca de Atención y reactivar sucursal"
-                                style={{
-                                  padding: "7px 10px",
-                                  background: "#000000",
-                                  border: "none",
-                                  borderRadius: "var(--radius-sm)",
-                                  color: "#ffffff",
-                                  fontSize: "0.75rem",
-                                  fontWeight: 600,
-                                  cursor: "pointer",
-                                  display: "inline-flex",
-                                  alignItems: "center",
-                                  gap: "4px"
-                                }}
-                              >
-                                <CheckCircle2 size={13} /> Quitar Atención
-                              </button>
-                            ) : (
-                              <button
-                                type="button"
-                                onClick={() => handleRequestDeleteSucursal(s.IDSucursal, s.NombreSucursal || "Sucursal")}
-                                title="Marcar sucursal en estado Atención para eliminar (requiere contraseña)"
-                                style={{
-                                  padding: "7px 10px",
-                                  background: "rgba(247, 52, 12, 0.08)",
-                                  border: "1px solid rgba(247, 52, 12, 0.25)",
-                                  borderRadius: "var(--radius-sm)",
-                                  color: "var(--primary)",
-                                  fontSize: "0.75rem",
-                                  fontWeight: 600,
-                                  cursor: "pointer",
-                                  display: "inline-flex",
-                                  alignItems: "center",
-                                  gap: "4px"
-                                }}
-                              >
-                                <AlertCircle size={13} /> Marcar Atención (Baja)
-                              </button>
-                            )}
-                          </div>
-                        </div>
-
-                        {sucInAtencion && (
-                          <div style={{ padding: "8px 12px", borderRadius: "var(--radius-sm)", background: "rgba(247, 52, 12, 0.1)", border: "1px solid rgba(247, 52, 12, 0.25)", color: "var(--primary)", fontSize: "0.76rem", fontWeight: 600, display: "flex", alignItems: "center", gap: "6px" }}>
-                            <AlertCircle size={14} /> Esta sucursal está marcada en estado <strong>Atención</strong> para que el Super Administrador proceda con su eliminación.
-                          </div>
-                        )}
-
-                        {/* 1. Ubicación Física */}
-                        <div style={{ background: "rgba(0, 0, 0, 0.02)", padding: "12px", borderRadius: "var(--radius-md)", border: "1px solid var(--border-color)", display: "flex", flexDirection: "column", gap: "6px" }}>
-                          <div style={{ fontSize: "0.72rem", fontWeight: 700, textTransform: "uppercase", color: "var(--text-muted)", display: "flex", alignItems: "center", gap: "5px" }}>
-                            <MapPin size={13} style={{ color: "var(--primary)" }} /> Ubicación de la Sucursal
-                          </div>
-                          <div style={{ fontSize: "0.84rem", color: "var(--text-primary)", fontWeight: 500 }}>
-                            {s.DireccionSucursal || "Dirección física no especificada"}
-                          </div>
-                          {(s.Latitud !== null && s.Latitud !== undefined && s.Longitud !== null && s.Longitud !== undefined) ? (
-                            <div style={{ fontSize: "0.72rem", color: "var(--text-muted)", fontFamily: "var(--font-mono)" }}>
-                              Coordenadas: Lat {s.Latitud} • Lng {s.Longitud}
-                            </div>
-                          ) : (
-                            <div style={{ fontSize: "0.72rem", color: "var(--primary)", fontWeight: 600 }}>
-                              ⚠️ Coordenadas GPS pendientes de configurar
-                            </div>
-                          )}
-                        </div>
-
-                        {/* 2. Link de Google Maps */}
-                        <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", fontSize: "0.78rem" }}>
-                          <span style={{ color: "var(--text-secondary)", fontWeight: 600 }}>Google Maps:</span>
-                          {s.LinkGoogleMaps ? (
-                            <a 
-                              href={s.LinkGoogleMaps} 
-                              target="_blank" 
-                              rel="noopener noreferrer"
+                            <button
+                              type="button"
+                              onClick={() => handleOpenCreateSucursalForCompany(selectedCompany.idEmpresa, selectedCompanyName)}
                               style={{
+                                padding: "8px 16px",
+                                background: "var(--primary)",
+                                border: "none",
+                                borderRadius: "var(--radius-md)",
+                                color: "#ffffff",
+                                fontSize: "0.82rem",
+                                fontWeight: 600,
+                                cursor: "pointer",
                                 display: "inline-flex",
                                 alignItems: "center",
-                                gap: "5px",
-                                color: "var(--primary)",
-                                textDecoration: "underline",
-                                fontWeight: 600,
-                                fontSize: "0.78rem"
+                                gap: "6px"
                               }}
                             >
-                              <ExternalLink size={13} /> Abrir en Google Maps
-                            </a>
-                          ) : (
-                            <span style={{ color: "var(--text-muted)", fontStyle: "italic", fontSize: "0.75rem" }}>
-                              Sin enlace asignado
-                            </span>
-                          )}
-                        </div>
-
-                        {/* 3. Fotos de la Sucursal */}
-                        <div>
-                          <div style={{ fontSize: "0.75rem", fontWeight: 700, color: "var(--text-primary)", marginBottom: "8px", display: "flex", alignItems: "center", justifyContent: "space-between" }}>
-                            <span style={{ display: "flex", alignItems: "center", gap: "6px" }}>
-                              <ImageIcon size={14} style={{ color: "var(--primary)" }} />
-                              Fotos de la Sucursal
-                            </span>
-                            <span style={{ fontSize: "0.72rem", color: "var(--text-muted)" }}>
-                              {sucFotos.length} {sucFotos.length === 1 ? "foto" : "fotos"}
-                            </span>
+                              <Plus size={14} /> Añadir Primera Sucursal
+                            </button>
                           </div>
-                          {sucFotos.length > 0 ? (
-                            <div style={{ display: "flex", gap: "8px", overflowX: "auto", paddingBottom: "4px" }}>
-                              {sucFotos.map((url: string, pIdx: number) => (
-                                <a key={pIdx} href={url} target="_blank" rel="noopener noreferrer" style={{ display: "block", flexShrink: 0 }}>
-                                  <img
-                                    src={url}
-                                    alt={`Foto ${pIdx + 1}`}
-                                    style={{
-                                      width: "56px",
-                                      height: "56px",
-                                      borderRadius: "6px",
-                                      objectFit: "cover",
-                                      border: "1px solid var(--border-color)"
-                                    }}
-                                  />
-                                </a>
-                              ))}
-                            </div>
-                          ) : (
-                            <div style={{ padding: "10px", background: "rgba(0,0,0,0.02)", borderRadius: "var(--radius-sm)", textAlign: "center", fontSize: "0.75rem", color: "var(--text-muted)" }}>
-                              Sin fotografías de la sucursal
-                            </div>
-                          )}
                         </div>
-
-                        {/* 4. Tarifas de Envío Configuradas (Columna JSON) */}
-                        <div style={{ borderTop: "1px solid var(--border-color)", paddingTop: "12px" }}>
-                          <div style={{ fontSize: "0.75rem", fontWeight: 700, color: "var(--text-primary)", marginBottom: "8px", display: "flex", alignItems: "center", gap: "6px" }}>
-                            <Percent size={14} style={{ color: "var(--primary)" }} />
-                            Tarifas de Envío Configuradas (JSON)
-                          </div>
-                          {visibleTarifas.length > 0 ? (
-                            <div style={{ display: "flex", flexWrap: "wrap", gap: "6px" }}>
-                              {visibleTarifas.map((t: any, tIdx: number) => {
-                                if (t.km_extra || t.precio_por_km !== undefined) {
-                                  return (
-                                    <span 
-                                      key={tIdx}
-                                      style={{
-                                        background: "#000000",
-                                        color: "#ffffff",
-                                        padding: "4px 10px",
-                                        borderRadius: "6px",
-                                        fontSize: "0.75rem",
-                                        fontWeight: 700
-                                      }}
-                                    >
-                                      Km extra: +${t.precio_por_km || 10}/km
-                                    </span>
-                                  );
-                                }
-                                return (
-                                  <span 
-                                    key={tIdx}
-                                    style={{
-                                      background: "rgba(247, 52, 12, 0.08)",
-                                      border: "1px solid rgba(247, 52, 12, 0.25)",
-                                      color: "var(--primary)",
-                                      padding: "4px 10px",
-                                      borderRadius: "6px",
-                                      fontSize: "0.75rem",
-                                      fontWeight: 700
-                                    }}
-                                  >
-                                    {t.min_km} - {t.max_km} km: ${t.precio}
-                                  </span>
-                                );
-                              })}
-                            </div>
-                          ) : (
-                            <div style={{ padding: "8px", background: "rgba(0,0,0,0.02)", borderRadius: "var(--radius-sm)", fontSize: "0.75rem", color: "var(--text-muted)" }}>
-                              Sin tarifas configuradas en el esquema JSON
-                            </div>
-                          )}
-                        </div>
-                      </div>
-                    );
-                  })}
-
-                  {filteredSucursales.length === 0 && (
-                    <div className="glass-panel" style={{ padding: "40px 20px", borderRadius: "var(--radius-lg)", gridColumn: "1 / -1", textAlign: "center" }}>
-                      <Store size={36} style={{ color: "var(--text-muted)", margin: "0 auto 12px", display: "block", opacity: 0.5 }} />
-                      <div style={{ fontWeight: 600, color: "var(--text-primary)", marginBottom: "4px" }}>
-                        No se encontraron sucursales para los filtros seleccionados.
-                      </div>
-                      <div style={{ fontSize: "0.85rem", color: "var(--text-muted)", marginBottom: "14px" }}>
-                        {brokerSucursalSearch || brokerSucursalCompanyFilter !== "all"
-                          ? "Intenta modificando los términos de búsqueda o el filtro de negocio."
-                          : "Aún no hay sucursales registradas para tus negocios vinculados."}
-                      </div>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          const defaultComp = myCompanies[0];
-                          handleOpenBrokerPosStaffModal(defaultComp ? defaultComp.idEmpresa : "");
-                        }}
-                        style={{
-                          padding: "7px 12px",
-                          background: "#ffffff",
-                          border: "1px solid #000000",
-                          borderRadius: "var(--radius-sm)",
-                          color: "#000000",
-                          fontSize: "0.78rem",
-                          fontWeight: 600,
-                          cursor: "pointer",
-                          display: "inline-flex",
-                          alignItems: "center",
-                          gap: "5px"
-                        }}
-                      >
-                        <UserPlus size={13} /> + Cuenta de Personal
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          const defaultComp = myCompanies[0];
-                          handleOpenCreateSucursalForCompany(
-                            defaultComp ? defaultComp.idEmpresa : "",
-                            defaultComp ? (defaultComp.NombreEmpresa || defaultComp.Nombre_Empresa) : ""
-                          );
-                        }}
-                        style={{
-                          padding: "8px 16px",
-                          background: "var(--primary)",
-                          border: "none",
-                          borderRadius: "var(--radius-md)",
-                          color: "#ffffff",
-                          fontSize: "0.82rem",
-                          fontWeight: 600,
-                          cursor: "pointer",
-                          display: "inline-flex",
-                          alignItems: "center",
-                          gap: "6px"
-                        }}
-                      >
-                        <Plus size={14} /> Añadir Primera Sucursal
-                      </button>
-                    </div>
+                      )}
+                    </>
                   )}
                 </div>
-               </div>
-             );
+              </div>
+            );
            })()}
 
           {/* TAB: PERSONALIZACIÓN DE CLIENTES (BROKER) */}
@@ -17587,32 +18974,25 @@ export default function Dashboard() {
           )}
 
           {/* MODAL: CREAR / EDITAR REPARTIDOR */}
-          {isRepartidorModalOpen && (
-            <div style={{
-              position: "fixed",
-              top: 0,
-              left: 0,
-              right: 0,
-              bottom: 0,
-              backgroundColor: "rgba(0, 0, 0, 0.6)",
-              backdropFilter: "blur(4px)",
-              display: "flex",
-              alignItems: "center",
-              justifyContent: "center",
-              zIndex: 9999,
-              padding: "20px"
-            }}>
-              <div className="glass-panel" style={{
-                background: "#ffffff",
-                borderRadius: "var(--radius-lg)",
-                maxWidth: "600px",
-                width: "100%",
-                maxHeight: "90vh",
-                overflowY: "auto",
-                boxShadow: "0 20px 25px -5px rgba(0, 0, 0, 0.2), 0 10px 10px -5px rgba(0, 0, 0, 0.04)",
-                border: "1px solid var(--border-color)",
-                padding: "24px"
-              }}>
+          {isRepartidorModalOpen && renderModalPortal(
+            <div
+              onClick={() => setIsRepartidorModalOpen(false)}
+              style={modalOverlayStyle}
+            >
+              <div
+                onClick={(e) => e.stopPropagation()}
+                style={{
+                  background: "#ffffff",
+                  borderRadius: "16px",
+                  maxWidth: "600px",
+                  width: "100%",
+                  maxHeight: "90vh",
+                  overflowY: "auto",
+                  boxShadow: "0 18px 40px rgba(15, 23, 42, 0.12)",
+                  border: "1px solid var(--border-color)",
+                  padding: "24px"
+                }}
+              >
                 <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", borderBottom: "1px solid var(--border-color)", paddingBottom: "14px", marginBottom: "20px" }}>
                   <div>
                     <h3 style={{ margin: 0, fontSize: "1.2rem", fontWeight: 700, color: "var(--text-primary)", display: "flex", alignItems: "center", gap: "8px" }}>
@@ -17621,8 +19001,8 @@ export default function Dashboard() {
                     </h3>
                     <p style={{ margin: "4px 0 0", fontSize: "0.8rem", color: "var(--text-secondary)" }}>
                       {editingRepartidor 
-                        ? `Modificando registro en la tabla repartidores (${editingRepartidor.id_repartidor || editingRepartidor.id})`
-                        : "Ingresa los datos del conductor para integrarlo a la base de datos de repartidores."}
+                        ? `Modificando registro del repartidor (${editingRepartidor.id_repartidor || editingRepartidor.id})`
+                        : "Ingresa los datos del conductor para integrarlo al directorio de repartidores."}
                     </p>
                   </div>
                   <button
@@ -17637,7 +19017,7 @@ export default function Dashboard() {
                       lineHeight: 1
                     }}
                   >
-                    ✕
+                    <X size={14} />
                   </button>
                 </div>
 
@@ -17694,7 +19074,7 @@ export default function Dashboard() {
                   </div>
 
                   {/* Email & Phone */}
-                  <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "12px" }}>
+                  <div className={styles.mobileStackTwoCol} style={{ gap: "12px" }}>
                     <div className={styles.formGroup}>
                       <label className={styles.inputLabel} style={{ fontWeight: 600, color: "var(--text-primary)" }}>
                         Correo Electrónico *
@@ -17769,7 +19149,7 @@ export default function Dashboard() {
                   )}
 
                   {/* Broker Responsable y Estado / Aprobación */}
-                  <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "12px" }}>
+                  <div className={styles.mobileStackTwoCol} style={{ gap: "12px" }}>
                     <div className={styles.formGroup}>
                       <label className={styles.inputLabel} style={{ fontWeight: 600, color: "var(--text-primary)" }}>
                         Broker Asignado
@@ -17818,9 +19198,9 @@ export default function Dashboard() {
                         style={{ padding: "10px 12px", fontSize: "0.82rem", fontWeight: 600 }}
                         disabled={repIsLoading}
                       >
-                        <option value="Confirmado">✓ Confirmado (Aprobado / Activo)</option>
-                        <option value="Pendiente">⏳ Pendiente (Por Aprobar)</option>
-                        <option value="Inactivo">✕ Inactivo (Desactivado / Pausado)</option>
+                        <option value="Confirmado">Confirmado (Aprobado / Activo)</option>
+                        <option value="Pendiente">Pendiente (Por Aprobar)</option>
+                        <option value="Inactivo">Inactivo (Desactivado / Pausado)</option>
                       </select>
                     </div>
                   </div>
@@ -17829,7 +19209,7 @@ export default function Dashboard() {
                   <div className={styles.formGroup} style={{ borderTop: "1px solid var(--border-color)", paddingTop: "12px" }}>
                     <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "6px" }}>
                       <label className={styles.inputLabel} style={{ fontWeight: 600, color: "var(--text-primary)", margin: 0 }}>
-                        Fotos del Repartidor / Identificación (driver_photos)
+                        Fotos del Repartidor / Identificación
                       </label>
                       <span style={{ fontSize: "0.72rem", color: "var(--text-muted)" }}>
                         {repDriverPhotoPreviews.length} {repDriverPhotoPreviews.length === 1 ? "foto" : "fotos"}
@@ -17870,7 +19250,7 @@ export default function Dashboard() {
                                 justifyContent: "center"
                               }}
                             >
-                              ✕
+                              <X size={12} />
                             </button>
                           </div>
                         ))}
@@ -17923,7 +19303,7 @@ export default function Dashboard() {
                                 justifyContent: "center"
                               }}
                             >
-                              ✕
+                              <X size={12} />
                             </button>
                           </div>
                         ))}
@@ -17998,32 +19378,25 @@ export default function Dashboard() {
           )}
 
           {/* MODAL: GALERÍA DE FOTOS DEL REPARTIDOR */}
-          {viewingRepartidorGallery && (
-            <div style={{
-              position: "fixed",
-              top: 0,
-              left: 0,
-              right: 0,
-              bottom: 0,
-              backgroundColor: "rgba(0, 0, 0, 0.7)",
-              backdropFilter: "blur(4px)",
-              display: "flex",
-              alignItems: "center",
-              justifyContent: "center",
-              zIndex: 9999,
-              padding: "20px"
-            }}>
-              <div className="glass-panel" style={{
-                background: "#ffffff",
-                borderRadius: "var(--radius-lg)",
-                maxWidth: "700px",
-                width: "100%",
-                maxHeight: "85vh",
-                overflowY: "auto",
-                boxShadow: "0 20px 25px -5px rgba(0, 0, 0, 0.25)",
-                border: "1px solid var(--border-color)",
-                padding: "24px"
-              }}>
+          {viewingRepartidorGallery && renderModalPortal(
+            <div
+              onClick={() => setViewingRepartidorGallery(null)}
+              style={modalOverlayStyle}
+            >
+              <div
+                onClick={(e) => e.stopPropagation()}
+                style={{
+                  background: "#ffffff",
+                  borderRadius: "16px",
+                  maxWidth: "700px",
+                  width: "100%",
+                  maxHeight: "85vh",
+                  overflowY: "auto",
+                  boxShadow: "0 18px 40px rgba(15, 23, 42, 0.12)",
+                  border: "1px solid var(--border-color)",
+                  padding: "24px"
+                }}
+              >
                 <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", borderBottom: "1px solid var(--border-color)", paddingBottom: "14px", marginBottom: "20px" }}>
                   <div>
                     <h3 style={{ margin: 0, fontSize: "1.2rem", fontWeight: 700, color: "var(--text-primary)", display: "flex", alignItems: "center", gap: "8px" }}>
@@ -18046,7 +19419,7 @@ export default function Dashboard() {
                       lineHeight: 1
                     }}
                   >
-                    ✕
+                    <X size={14} />
                   </button>
                 </div>
 
@@ -18154,32 +19527,25 @@ export default function Dashboard() {
               c => String(c.idEmpresa || "").toLowerCase() === String(sucursalFormEmpresaId || editingSucursal.IDEmpresa || "").toLowerCase()
             );
 
-            return (
-            <div style={{
-              position: "fixed",
-              top: 0,
-              left: 0,
-              right: 0,
-              bottom: 0,
-              backgroundColor: "rgba(0, 0, 0, 0.65)",
-              backdropFilter: "blur(4px)",
-              display: "flex",
-              alignItems: "center",
-              justifyContent: "center",
-              zIndex: 9999,
-              padding: "20px"
-            }}>
-              <div className="glass-panel" style={{
-                background: "#ffffff",
-                borderRadius: "var(--radius-lg)",
-                maxWidth: "680px",
-                width: "100%",
-                maxHeight: "90vh",
-                overflowY: "auto",
-                boxShadow: "0 20px 25px -5px rgba(0, 0, 0, 0.25)",
-                border: "1px solid var(--border-color)",
-                padding: "24px"
-              }}>
+            return renderModalPortal(
+            <div
+              onClick={handleCloseSucursalModal}
+              style={modalOverlayStyle}
+            >
+              <div
+                onClick={(e) => e.stopPropagation()}
+                style={{
+                  background: "#ffffff",
+                  borderRadius: "16px",
+                  maxWidth: "680px",
+                  width: "100%",
+                  maxHeight: "90vh",
+                  overflowY: "auto",
+                  boxShadow: "0 18px 40px rgba(15, 23, 42, 0.12)",
+                  border: "1px solid var(--border-color)",
+                  padding: "24px"
+                }}
+              >
                 {/* Modal Header */}
                 <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", borderBottom: "1px solid var(--border-color)", paddingBottom: "14px", marginBottom: "16px" }}>
                   <div>
@@ -18203,7 +19569,7 @@ export default function Dashboard() {
                       lineHeight: 1
                     }}
                   >
-                    ✕
+                    <X size={14} />
                   </button>
                 </div>
 
@@ -18265,7 +19631,7 @@ export default function Dashboard() {
                       </h4>
                     </div>
 
-                    <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "12px" }}>
+                    <div className={styles.mobileStackTwoCol} style={{ gap: "12px" }}>
                       <div className={styles.formGroup}>
                         <label className={styles.inputLabel} style={{ fontWeight: 600, color: "var(--text-primary)" }}>
                           Nombre de la Sucursal *
@@ -18320,319 +19686,32 @@ export default function Dashboard() {
                     </div>
                   </div>
 
-                  {/* SECCIÓN 1: UBICACIÓN */}
-                  <div style={{ background: "rgba(0, 0, 0, 0.02)", padding: "16px", borderRadius: "var(--radius-md)", border: "1px solid var(--border-color)" }}>
-                    <div style={{ display: "flex", alignItems: "center", gap: "8px", marginBottom: "12px" }}>
-                      <MapPin size={18} style={{ color: "var(--primary)" }} />
-                      <h4 style={{ margin: 0, fontSize: "0.95rem", fontWeight: 700, color: "var(--text-primary)" }}>
-                        1. Ubicación de la Sucursal
-                      </h4>
-                    </div>
-
-                    <div className={styles.formGroup} style={{ marginBottom: "12px" }}>
-                      <label className={styles.inputLabel} style={{ fontWeight: 600, color: "var(--text-primary)" }}>
-                        Dirección (DireccionSucursal)
-                      </label>
-                      <input
-                        type="text"
-                        placeholder="Ej. Puerto Mazatlán 3802, 64790 Monterrey, Nuevo León, Mexico"
-                        value={sucursalFormDireccion}
-                        onChange={(e) => setSucursalFormDireccion(e.target.value)}
-                        className={styles.formInput}
-                        style={{ padding: "10px 12px" }}
-                        disabled={sucursalIsLoading}
-                      />
-                    </div>
-
-                    <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "12px" }}>
-                      <div className={styles.formGroup}>
-                        <label className={styles.inputLabel} style={{ fontWeight: 600, color: "var(--text-primary)" }}>
-                          Latitud (Latitud)
-                        </label>
-                        <input
-                          type="number"
-                          step="any"
-                          placeholder="25.624082"
-                          value={sucursalFormLatitud}
-                          onChange={(e) => setSucursalFormLatitud(e.target.value)}
-                          className={styles.formInput}
-                          style={{ padding: "10px 12px", fontFamily: "var(--font-mono)" }}
-                          disabled={sucursalIsLoading}
-                        />
-                      </div>
-                      <div className={styles.formGroup}>
-                        <label className={styles.inputLabel} style={{ fontWeight: 600, color: "var(--text-primary)" }}>
-                          Longitud (Longitud)
-                        </label>
-                        <input
-                          type="number"
-                          step="any"
-                          placeholder="-100.286626"
-                          value={sucursalFormLongitud}
-                          onChange={(e) => setSucursalFormLongitud(e.target.value)}
-                          className={styles.formInput}
-                          style={{ padding: "10px 12px", fontFamily: "var(--font-mono)" }}
-                          disabled={sucursalIsLoading}
-                        />
-                      </div>
-                    </div>
-                  </div>
-
-                  {/* SECCIÓN 2: LINK DE GOOGLE MAPS */}
-                  <div style={{ background: "rgba(0, 0, 0, 0.02)", padding: "16px", borderRadius: "var(--radius-md)", border: "1px solid var(--border-color)" }}>
-                    <div style={{ display: "flex", alignItems: "center", gap: "8px", marginBottom: "12px" }}>
-                      <ExternalLink size={18} style={{ color: "var(--primary)" }} />
-                      <h4 style={{ margin: 0, fontSize: "0.95rem", fontWeight: 700, color: "var(--text-primary)" }}>
-                        2. Link de Google Maps (LinkGoogleMaps)
-                      </h4>
-                    </div>
-
-                    <div className={styles.formGroup}>
-                      <input
-                        type="url"
-                        placeholder="https://maps.app.goo.gl/..."
-                        value={sucursalFormLinkGoogleMaps}
-                        onChange={(e) => setSucursalFormLinkGoogleMaps(e.target.value)}
-                        className={styles.formInput}
-                        style={{ padding: "10px 12px" }}
-                        disabled={sucursalIsLoading}
-                      />
-                      {sucursalFormLinkGoogleMaps.trim() && (
-                        <div style={{ marginTop: "6px" }}>
-                          <a
-                            href={sucursalFormLinkGoogleMaps}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            style={{
-                              fontSize: "0.75rem",
-                              color: "var(--primary)",
-                              display: "inline-flex",
-                              alignItems: "center",
-                              gap: "4px",
-                              fontWeight: 600,
-                              textDecoration: "underline"
-                            }}
-                          >
-                            <ExternalLink size={12} /> Abrir y verificar enlace en Google Maps
-                          </a>
-                        </div>
-                      )}
-                    </div>
-                  </div>
-
-                  {/* SECCIÓN 3: FOTOS DE SUCURSAL */}
-                  <div style={{ background: "rgba(0, 0, 0, 0.02)", padding: "16px", borderRadius: "var(--radius-md)", border: "1px solid var(--border-color)" }}>
-                    <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "12px" }}>
-                      <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
-                        <ImageIcon size={18} style={{ color: "var(--primary)" }} />
-                        <h4 style={{ margin: 0, fontSize: "0.95rem", fontWeight: 700, color: "var(--text-primary)" }}>
-                          3. Fotos de la Sucursal (FotosSucursales)
-                        </h4>
-                      </div>
-                      <span style={{ fontSize: "0.75rem", color: "var(--text-muted)" }}>
-                        {sucursalFormPhotoPreviews.length} fotos registradas
-                      </span>
-                    </div>
-
-                    <input
-                      type="file"
-                      accept="image/*"
-                      multiple
-                      onChange={handleSucursalPhotosSelected}
-                      className={styles.formInput}
-                      style={{ padding: "8px" }}
-                      disabled={sucursalIsLoading}
-                    />
-
-                    {sucursalFormPhotoPreviews.length > 0 && (
-                      <div style={{ display: "flex", flexWrap: "wrap", gap: "10px", marginTop: "12px" }}>
-                        {sucursalFormPhotoPreviews.map((url, idx) => (
-                          <div key={idx} style={{ position: "relative", width: "70px", height: "70px", borderRadius: "8px", overflow: "hidden", border: "1px solid var(--border-color)" }}>
-                            <img src={url} alt={`Sucursal foto ${idx}`} style={{ width: "100%", height: "100%", objectFit: "cover" }} />
-                            <button
-                              type="button"
-                              onClick={() => handleRemoveSucursalPhoto(idx)}
-                              title="Eliminar foto"
-                              style={{
-                                position: "absolute",
-                                top: "2px",
-                                right: "2px",
-                                background: "rgba(0, 0, 0, 0.75)",
-                                color: "white",
-                                border: "none",
-                                borderRadius: "50%",
-                                width: "18px",
-                                height: "18px",
-                                fontSize: "11px",
-                                cursor: "pointer",
-                                display: "flex",
-                                alignItems: "center",
-                                justifyContent: "center"
-                              }}
-                            >
-                              ✕
-                            </button>
-                          </div>
-                        ))}
-                      </div>
-                    )}
-                  </div>
-
-                  {/* SECCIÓN 4: TARIFAS DE ENVÍO (JSONB) */}
-                  <div style={{ background: "rgba(0, 0, 0, 0.02)", padding: "16px", borderRadius: "var(--radius-md)", border: "1px solid var(--border-color)" }}>
-                    <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "12px" }}>
-                      <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
-                        <Percent size={18} style={{ color: "var(--primary)" }} />
-                        <h4 style={{ margin: 0, fontSize: "0.95rem", fontWeight: 700, color: "var(--text-primary)" }}>
-                          4. Tarifas de Envío (Columna JSON 'Tarifas')
-                        </h4>
-                      </div>
-                      <button
-                        type="button"
-                        onClick={() => setSucursalShowRawJson(!sucursalShowRawJson)}
-                        style={{
-                          background: "none",
-                          border: "none",
-                          color: "var(--primary)",
-                          fontSize: "0.75rem",
-                          fontWeight: 600,
-                          cursor: "pointer",
-                          textDecoration: "underline"
-                        }}
-                      >
-                        {sucursalShowRawJson ? "Cambiar a Editor Visual" : "Ver / Editar JSON"}
-                      </button>
-                    </div>
-
-                    {sucursalShowRawJson ? (
-                      <div>
-                        <textarea
-                          rows={7}
-                          value={sucursalRawJsonText}
-                          onChange={(e) => setSucursalRawJsonText(e.target.value)}
-                          className={styles.formInput}
-                          style={{ fontFamily: "monospace", fontSize: "0.8rem", width: "100%", boxSizing: "border-box" }}
-                          disabled={sucursalIsLoading}
-                        />
-                        <span style={{ fontSize: "0.7rem", color: "var(--text-muted)", marginTop: "4px", display: "block" }}>
-                          Ejemplo: [{`{"min_km": 0, "max_km": 5, "precio": 40}`}, {`{"km_extra": true, "precio_por_km": 10}`}]
-                        </span>
-                      </div>
-                    ) : (
-                      <div style={{ display: "flex", flexDirection: "column", gap: "10px" }}>
-                        {/* Table of ranges */}
-                        <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr auto", gap: "8px", alignItems: "center", fontSize: "0.75rem", fontWeight: 600, color: "var(--text-secondary)", marginBottom: "4px" }}>
-                          <span>Desde (min km)</span>
-                          <span>Hasta (max km)</span>
-                          <span>Precio ($ MXN)</span>
-                          <span></span>
-                        </div>
-
-                        {sucursalFormTarifas.map((tier, idx) => (
-                          <div key={idx} style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr auto", gap: "8px", alignItems: "center" }}>
-                            <input
-                              type="number"
-                              min="0"
-                              value={tier.min_km}
-                              onChange={(e) => handleUpdateTarifaTier(idx, "min_km", Number(e.target.value))}
-                              className={styles.formInput}
-                              style={{ padding: "7px 10px" }}
-                              disabled={sucursalIsLoading}
-                            />
-                            <input
-                              type="number"
-                              min="1"
-                              value={tier.max_km}
-                              onChange={(e) => handleUpdateTarifaTier(idx, "max_km", Number(e.target.value))}
-                              className={styles.formInput}
-                              style={{ padding: "7px 10px" }}
-                              disabled={sucursalIsLoading}
-                            />
-                            <div style={{ position: "relative" }}>
-                              <span style={{ position: "absolute", left: "8px", top: "50%", transform: "translateY(-50%)", fontSize: "0.8rem", color: "var(--text-muted)" }}>$</span>
-                              <input
-                                type="number"
-                                min="0"
-                                value={tier.precio}
-                                onChange={(e) => handleUpdateTarifaTier(idx, "precio", Number(e.target.value))}
-                                className={styles.formInput}
-                                style={{ padding: "7px 10px 7px 22px" }}
-                                disabled={sucursalIsLoading}
-                              />
-                            </div>
-                            <button
-                              type="button"
-                              onClick={() => handleRemoveTarifaTier(idx)}
-                              title="Eliminar rango"
-                              style={{
-                                background: "rgba(247, 52, 12, 0.08)",
-                                border: "1px solid rgba(247, 52, 12, 0.2)",
-                                color: "var(--primary)",
-                                borderRadius: "var(--radius-sm)",
-                                padding: "6px 8px",
-                                cursor: "pointer",
-                                display: "flex",
-                                alignItems: "center",
-                                justifyContent: "center"
-                              }}
-                            >
-                              <Trash2 size={13} />
-                            </button>
-                          </div>
-                        ))}
-
-                        <button
-                          type="button"
-                          onClick={handleAddTarifaTier}
-                          style={{
-                            padding: "6px 12px",
-                            background: "rgba(0, 0, 0, 0.04)",
-                            border: "1px dashed var(--border-color)",
-                            borderRadius: "var(--radius-sm)",
-                            color: "var(--text-primary)",
-                            fontSize: "0.75rem",
-                            fontWeight: 600,
-                            cursor: "pointer",
-                            display: "inline-flex",
-                            alignItems: "center",
-                            gap: "6px",
-                            width: "fit-content",
-                            marginTop: "4px"
-                          }}
-                        >
-                          <Plus size={13} /> Agregar Rango de Km
-                        </button>
-
-                        {/* Km Extra Configuration */}
-                        <div style={{ marginTop: "12px", paddingTop: "12px", borderTop: "1px solid var(--border-color)", display: "flex", alignItems: "center", gap: "12px" }}>
-                          <label style={{ display: "flex", alignItems: "center", gap: "6px", fontSize: "0.82rem", fontWeight: 600, color: "var(--text-primary)", cursor: "pointer" }}>
-                            <input
-                              type="checkbox"
-                              checked={sucursalKmExtraEnabled}
-                              onChange={(e) => setSucursalKmExtraEnabled(e.target.checked)}
-                              disabled={sucursalIsLoading}
-                            />
-                            Cobro por Kilómetro Extra (km_extra)
-                          </label>
-
-                          {sucursalKmExtraEnabled && (
-                            <div style={{ display: "flex", alignItems: "center", gap: "6px", marginLeft: "auto" }}>
-                              <span style={{ fontSize: "0.8rem", color: "var(--text-secondary)" }}>Precio/km: $</span>
-                              <input
-                                type="number"
-                                min="1"
-                                value={sucursalKmExtraPrecio}
-                                onChange={(e) => setSucursalKmExtraPrecio(Number(e.target.value))}
-                                className={styles.formInput}
-                                style={{ width: "70px", padding: "6px 8px" }}
-                                disabled={sucursalIsLoading}
-                              />
-                            </div>
-                          )}
-                        </div>
-                      </div>
-                    )}
-                  </div>
+                  {renderSucursalDetailsFields({
+                    disabled: sucursalIsLoading,
+                    direccion: sucursalFormDireccion,
+                    setDireccion: setSucursalFormDireccion,
+                    latitud: sucursalFormLatitud,
+                    setLatitud: setSucursalFormLatitud,
+                    longitud: sucursalFormLongitud,
+                    setLongitud: setSucursalFormLongitud,
+                    linkGoogleMaps: sucursalFormLinkGoogleMaps,
+                    setLinkGoogleMaps: setSucursalFormLinkGoogleMaps,
+                    photoPreviews: sucursalFormPhotoPreviews,
+                    onPhotosSelected: handleSucursalPhotosSelected,
+                    onRemovePhoto: handleRemoveSucursalPhoto,
+                    tarifas: sucursalFormTarifas,
+                    onAddTarifaTier: handleAddTarifaTier,
+                    onUpdateTarifaTier: handleUpdateTarifaTier,
+                    onRemoveTarifaTier: handleRemoveTarifaTier,
+                    kmExtraEnabled: sucursalKmExtraEnabled,
+                    setKmExtraEnabled: setSucursalKmExtraEnabled,
+                    kmExtraPrecio: sucursalKmExtraPrecio,
+                    setKmExtraPrecio: setSucursalKmExtraPrecio,
+                    showRawJson: sucursalShowRawJson,
+                    setShowRawJson: setSucursalShowRawJson,
+                    rawJsonText: sucursalRawJsonText,
+                    setRawJsonText: setSucursalRawJsonText
+                  })}
 
                   {/* Action buttons */}
                   <div style={{ display: "flex", justifyContent: "flex-end", gap: "10px", marginTop: "8px", borderTop: "1px solid var(--border-color)", paddingTop: "16px" }}>
@@ -18696,32 +19775,25 @@ export default function Dashboard() {
               c => !assignedCompanyIds.includes(String(c.idEmpresa || "").trim().toLowerCase())
             );
 
-            return (
-              <div style={{
-                position: "fixed",
-                top: 0,
-                left: 0,
-                right: 0,
-                bottom: 0,
-                backgroundColor: "rgba(0, 0, 0, 0.65)",
-                backdropFilter: "blur(4px)",
-                display: "flex",
-                alignItems: "center",
-                justifyContent: "center",
-                zIndex: 9999,
-                padding: "20px"
-              }}>
-                <div className="glass-panel" style={{
-                  background: "#ffffff",
-                  borderRadius: "var(--radius-lg)",
-                  maxWidth: "640px",
-                  width: "100%",
-                  maxHeight: "90vh",
-                  overflowY: "auto",
-                  boxShadow: "0 20px 25px -5px rgba(0, 0, 0, 0.25)",
-                  border: "1px solid var(--border-color)",
-                  padding: "24px"
-                }}>
+            return renderModalPortal(
+              <div
+                onClick={() => setAffiliateCompanyModalOpen(false)}
+                style={modalOverlayStyle}
+              >
+                <div
+                  onClick={(e) => e.stopPropagation()}
+                  style={{
+                    background: "#ffffff",
+                    borderRadius: "16px",
+                    maxWidth: "640px",
+                    width: "100%",
+                    maxHeight: "90vh",
+                    overflowY: "auto",
+                    boxShadow: "0 18px 40px rgba(15, 23, 42, 0.12)",
+                    border: "1px solid var(--border-color)",
+                    padding: "24px"
+                  }}
+                >
                   <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", borderBottom: "1px solid var(--border-color)", paddingBottom: "14px", marginBottom: "16px" }}>
                     <div>
                       <h3 style={{ margin: 0, fontSize: "1.15rem", fontWeight: 700, color: "var(--text-primary)", display: "flex", alignItems: "center", gap: "8px" }}>
@@ -18750,7 +19822,7 @@ export default function Dashboard() {
                         lineHeight: 1
                       }}
                     >
-                      ✕
+                      <X size={14} />
                     </button>
                   </div>
 
@@ -18885,7 +19957,7 @@ export default function Dashboard() {
                                 boxShadow: brokerCompModalidad === "mensual" ? "0 2px 6px rgba(247, 52, 12, 0.15)" : "none"
                               }}
                             >
-                              📅 Pago Mensual
+                              Pago Mensual
                               <div style={{ fontSize: "0.7rem", fontWeight: 400, color: "var(--text-secondary)", marginTop: "2px" }}>
                                 Cuota fija mensual acordada
                               </div>
@@ -18907,7 +19979,7 @@ export default function Dashboard() {
                                 boxShadow: brokerCompModalidad === "porcentaje_entrega" ? "0 2px 6px rgba(247, 52, 12, 0.15)" : "none"
                               }}
                             >
-                              📦 % por cada Entrega
+                              % por cada Entrega
                               <div style={{ fontSize: "0.7rem", fontWeight: 400, color: "var(--text-secondary)", marginTop: "2px" }}>
                                 Comisión porcentual por envío
                               </div>
@@ -18955,7 +20027,7 @@ export default function Dashboard() {
                         </div>
 
                         {/* SECCIÓN 2: DATOS GENERALES DEL NEGOCIO */}
-                        <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "12px" }}>
+                        <div className={styles.mobileStackTwoCol} style={{ gap: "12px" }}>
                           <div className={styles.formGroup}>
                             <label className={styles.inputLabel} style={{ fontWeight: 600, color: "var(--text-primary)" }}>
                               Nombre del Negocio *
@@ -18993,7 +20065,7 @@ export default function Dashboard() {
                           </div>
                         </div>
 
-                        <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "12px" }}>
+                        <div className={styles.mobileStackTwoCol} style={{ gap: "12px" }}>
                           <div className={styles.formGroup}>
                             <label className={styles.inputLabel} style={{ fontWeight: 600, color: "var(--text-primary)" }}>
                               Propietario / Encargado *
@@ -19026,7 +20098,7 @@ export default function Dashboard() {
                           </div>
                         </div>
 
-                        <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "12px" }}>
+                        <div className={styles.mobileStackTwoCol} style={{ gap: "12px" }}>
                           <div className={styles.formGroup}>
                             <label className={styles.inputLabel} style={{ fontWeight: 600, color: "var(--text-primary)" }}>
                               Correo Electrónico (Acceso Admin)
@@ -19147,7 +20219,7 @@ export default function Dashboard() {
                                 Cuentas de Personal ({editPosStaff.length})
                               </span>
                               <span style={{ fontSize: "0.7rem", color: "var(--text-secondary)" }}>
-                                Accesos en Supabase asociados al personal de esta empresa
+                                Accesos asociados al personal de esta empresa
                               </span>
                             </div>
                             <button
@@ -19233,30 +20305,28 @@ export default function Dashboard() {
           })()}
 
           {/* MODAL: CONFIRMACIÓN CON CONTRASEÑA PARA MARCAR EN ESTADO ATENCIÓN (SOLICITUD DE BAJA AL SUPER ADMIN) */}
-          {deleteConfirmModalOpen && deleteTargetItem && (
-            <div style={{
-              position: "fixed",
-              top: 0,
-              left: 0,
-              right: 0,
-              bottom: 0,
-              backgroundColor: "rgba(0, 0, 0, 0.7)",
-              backdropFilter: "blur(4px)",
-              display: "flex",
-              alignItems: "center",
-              justifyContent: "center",
-              zIndex: 10000,
-              padding: "20px"
-            }}>
-              <div className="glass-panel" style={{
-                background: "#ffffff",
-                borderRadius: "var(--radius-lg)",
-                maxWidth: "460px",
-                width: "100%",
-                boxShadow: "0 20px 25px -5px rgba(0, 0, 0, 0.3)",
-                border: "1px solid var(--border-color)",
-                padding: "24px"
-              }}>
+          {deleteConfirmModalOpen && deleteTargetItem && renderModalPortal(
+            <div
+              onClick={() => {
+                setDeleteConfirmModalOpen(false);
+                setDeleteTargetItem(null);
+                setDeleteUserPassword("");
+                setDeleteError("");
+              }}
+              style={modalOverlayStyle}
+            >
+              <div
+                onClick={(e) => e.stopPropagation()}
+                style={{
+                  background: "#ffffff",
+                  borderRadius: "16px",
+                  maxWidth: "460px",
+                  width: "100%",
+                  boxShadow: "0 18px 40px rgba(15, 23, 42, 0.12)",
+                  border: "1px solid var(--border-color)",
+                  padding: "24px"
+                }}
+              >
                 <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", borderBottom: "1px solid var(--border-color)", paddingBottom: "12px", marginBottom: "16px" }}>
                   <h3 style={{ margin: 0, fontSize: "1.1rem", fontWeight: 700, color: "var(--text-primary)", display: "flex", alignItems: "center", gap: "8px" }}>
                     <AlertCircle size={19} style={{ color: "var(--primary)" }} />
@@ -19278,7 +20348,7 @@ export default function Dashboard() {
                       color: "var(--text-muted)"
                     }}
                   >
-                    ✕
+                    <X size={14} />
                   </button>
                 </div>
 
@@ -19288,10 +20358,10 @@ export default function Dashboard() {
                   <strong style={{ color: "var(--text-primary)" }}>"{deleteTargetItem.name}"</strong> con el estado{" "}
                   <strong style={{ color: "var(--primary)" }}>Atención (Para eliminar)</strong>.
                   <div style={{ marginTop: "8px", padding: "10px 12px", background: "rgba(0, 0, 0, 0.03)", border: "1px solid var(--border-color)", borderRadius: "var(--radius-sm)", color: "var(--text-primary)", fontSize: "0.78rem" }}>
-                    ℹ️ Recuerda que la eliminación definitiva de negocios y sucursales únicamente la realiza el <strong>Super Administrador</strong>. Al confirmar, quedará marcado con una alerta de <strong>Atención</strong> para su baja.
+                    Recuerda que la eliminación definitiva de negocios y sucursales únicamente la realiza el <strong>Super Administrador</strong>. Al confirmar, quedará marcado con una alerta de <strong>Atención</strong> para su baja.
                   </div>
                   <div style={{ marginTop: "8px", padding: "10px 12px", background: "rgba(247, 52, 12, 0.06)", border: "1px solid rgba(247, 52, 12, 0.2)", borderRadius: "var(--radius-sm)", color: "var(--text-primary)", fontSize: "0.78rem" }}>
-                    🔒 Por seguridad, ingresa la contraseña de tu cuenta (<strong>{currentUserEmail || "usuario actual"}</strong>) para autorizar este cambio de estado.
+                    Por seguridad, ingresa la contraseña de tu cuenta (<strong>{currentUserEmail || "usuario actual"}</strong>) para autorizar este cambio de estado.
                   </div>
                 </div>
 
@@ -19379,6 +20449,338 @@ export default function Dashboard() {
               </div>
             </div>
           )}
+
+          {routeModalOrder && (
+            <OrderDeliveryRouteModal
+              order={routeModalOrder.order}
+              matchedDelivery={routeModalOrder.matchedDelivery}
+              branches={branches}
+              driverName={routeModalOrder.driverName}
+              mapboxToken={settings.mapboxToken}
+              onClose={() => setRouteModalOrder(null)}
+            />
+          )}
+
+          {/* MODAL: PERSONALIZAR INGREDIENTES EN PUNTO DE VENTA */}
+          {posIngredientModalProduct && renderModalPortal((() => {
+            const allIngs = Array.isArray(posIngredientModalProduct.ingredientes)
+              ? posIngredientModalProduct.ingredientes
+              : [];
+            const baseIngs = allIngs.filter((i) => i.includedByDefault !== false);
+            const optionalIngs = allIngs.filter((i) => i.includedByDefault === false);
+            const definedNamesLower = new Set(allIngs.map((i) => i.name.trim().toLowerCase()));
+            const customAddedExtras = posModalExtras.filter(
+              (ex) => !definedNamesLower.has(ex.name.trim().toLowerCase())
+            );
+            const extrasSum = posModalExtras.reduce((sum, ex) => sum + (Number(ex.price) || 0), 0);
+            const computedUnitTotal = Number((posIngredientModalProduct.price + extrasSum).toFixed(2));
+
+            return (
+              <div
+                onClick={() => {
+                  setPosIngredientModalProduct(null);
+                  setPosEditingCartIdx(null);
+                }}
+                style={modalOverlayStyle}
+              >
+                <div
+                  onClick={(e) => e.stopPropagation()}
+                  style={{
+                    width: "100%",
+                    maxWidth: "480px",
+                    maxHeight: "88vh",
+                    overflowY: "auto",
+                    background: "#ffffff",
+                    borderRadius: "16px",
+                    border: "1px solid var(--border-color)",
+                    boxShadow: "0 18px 40px rgba(15, 23, 42, 0.14)",
+                    padding: "22px",
+                    display: "flex",
+                    flexDirection: "column",
+                    gap: "16px"
+                  }}
+                >
+                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", borderBottom: "1px solid var(--border-color)", paddingBottom: "12px" }}>
+                    <div>
+                      <h3 style={{ margin: 0, fontSize: "1.02rem", fontWeight: 700, color: "var(--text-primary)" }}>
+                        Personalizar Ingredientes
+                      </h3>
+                      <p style={{ margin: "3px 0 0", fontSize: "0.78rem", color: "var(--text-secondary)" }}>
+                        {posIngredientModalProduct.name} — Base: ${posIngredientModalProduct.price.toFixed(2)}
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setPosIngredientModalProduct(null);
+                        setPosEditingCartIdx(null);
+                      }}
+                      style={{ background: "transparent", border: "none", color: "var(--text-muted)", cursor: "pointer", padding: "4px" }}
+                      aria-label="Cerrar"
+                    >
+                      <X size={18} />
+                    </button>
+                  </div>
+
+                  {baseIngs.length > 0 && (
+                    <div style={{ display: "flex", flexDirection: "column", gap: "8px" }}>
+                      <div style={{ fontSize: "0.76rem", fontWeight: 700, color: "var(--text-secondary)", textTransform: "uppercase", letterSpacing: "0.04em" }}>
+                        Ingredientes Incluidos (Desmarca para quitar)
+                      </div>
+                      <div style={{ display: "flex", flexDirection: "column", gap: "6px" }}>
+                        {baseIngs.map((ing) => {
+                          const isRemoved = posModalRemoved.includes(ing.name);
+                          const hasExtraAdded = posModalExtras.some(
+                            (ex) => ex.name.toLowerCase() === ing.name.toLowerCase()
+                          );
+                          return (
+                            <div
+                              key={ing.id}
+                              style={{
+                                display: "flex",
+                                justifyContent: "space-between",
+                                alignItems: "center",
+                                gap: "10px",
+                                padding: "8px 12px",
+                                borderRadius: "8px",
+                                border: "1px solid var(--border-color)",
+                                background: isRemoved ? "rgba(239, 68, 68, 0.04)" : "#f8fafc"
+                              }}
+                            >
+                              <label style={{ display: "flex", alignItems: "center", gap: "8px", cursor: "pointer", flex: 1, fontSize: "0.84rem", fontWeight: 600, color: isRemoved ? "#dc2626" : "var(--text-primary)" }}>
+                                <input
+                                  type="checkbox"
+                                  checked={!isRemoved}
+                                  onChange={(e) => {
+                                    if (e.target.checked) {
+                                      setPosModalRemoved((prev) => prev.filter((r) => r !== ing.name));
+                                    } else {
+                                      setPosModalRemoved((prev) => (prev.includes(ing.name) ? prev : [...prev, ing.name]));
+                                      setPosModalExtras((prev) =>
+                                        prev.filter((ex) => ex.name.toLowerCase() !== ing.name.toLowerCase())
+                                      );
+                                    }
+                                  }}
+                                />
+                                <span>{isRemoved ? `Sin ${ing.name}` : ing.name}</span>
+                              </label>
+                              {!isRemoved && (
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setPosModalExtras((prev) => {
+                                      const exists = prev.some((ex) => ex.name.toLowerCase() === ing.name.toLowerCase());
+                                      if (exists) {
+                                        return prev.filter((ex) => ex.name.toLowerCase() !== ing.name.toLowerCase());
+                                      }
+                                      return [...prev, { name: ing.name, price: Number(ing.extraPrice) || 0 }];
+                                    });
+                                  }}
+                                  style={{
+                                    padding: "4px 9px",
+                                    borderRadius: "6px",
+                                    border: `1px solid ${hasExtraAdded ? "var(--primary)" : "var(--border-color)"}`,
+                                    background: hasExtraAdded ? "rgba(247, 52, 12, 0.1)" : "#ffffff",
+                                    color: hasExtraAdded ? "var(--primary)" : "var(--text-secondary)",
+                                    fontSize: "0.72rem",
+                                    fontWeight: 700,
+                                    cursor: "pointer"
+                                  }}
+                                >
+                                  {hasExtraAdded
+                                    ? `+ Extra${ing.extraPrice > 0 ? ` (+$${ing.extraPrice.toFixed(2)})` : ""} (Activo)`
+                                    : `+ Extra${ing.extraPrice > 0 ? ` (+$${ing.extraPrice.toFixed(2)})` : ""}`}
+                                </button>
+                              )}
+                            </div>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  )}
+
+                  {optionalIngs.length > 0 && (
+                    <div style={{ display: "flex", flexDirection: "column", gap: "8px" }}>
+                      <div style={{ fontSize: "0.76rem", fontWeight: 700, color: "var(--text-secondary)", textTransform: "uppercase", letterSpacing: "0.04em" }}>
+                        Ingredientes Extras / Opcionales
+                      </div>
+                      <div style={{ display: "flex", flexDirection: "column", gap: "6px" }}>
+                        {optionalIngs.map((ing) => {
+                          const isChecked = posModalExtras.some(
+                            (ex) => ex.name.toLowerCase() === ing.name.toLowerCase()
+                          );
+                          return (
+                            <label
+                              key={ing.id}
+                              style={{
+                                display: "flex",
+                                justifyContent: "space-between",
+                                alignItems: "center",
+                                gap: "10px",
+                                padding: "8px 12px",
+                                borderRadius: "8px",
+                                border: `1px solid ${isChecked ? "rgba(16, 185, 129, 0.4)" : "var(--border-color)"}`,
+                                background: isChecked ? "rgba(16, 185, 129, 0.06)" : "#f8fafc",
+                                cursor: "pointer"
+                              }}
+                            >
+                              <div style={{ display: "flex", alignItems: "center", gap: "8px", fontSize: "0.84rem", fontWeight: 600, color: "var(--text-primary)" }}>
+                                <input
+                                  type="checkbox"
+                                  checked={isChecked}
+                                  onChange={(e) => {
+                                    if (e.target.checked) {
+                                      setPosModalExtras((prev) => [
+                                        ...prev,
+                                        { name: ing.name, price: Number(ing.extraPrice) || 0 }
+                                      ]);
+                                    } else {
+                                      setPosModalExtras((prev) =>
+                                        prev.filter((ex) => ex.name.toLowerCase() !== ing.name.toLowerCase())
+                                      );
+                                    }
+                                  }}
+                                />
+                                <span>{ing.name}</span>
+                              </div>
+                              <span style={{ fontSize: "0.76rem", fontWeight: 700, color: ing.extraPrice > 0 ? "#059669" : "var(--text-muted)" }}>
+                                {ing.extraPrice > 0 ? `+$${ing.extraPrice.toFixed(2)}` : "Sin costo"}
+                              </span>
+                            </label>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  )}
+
+                  {/* Agregar ingrediente extra personalizado en el momento */}
+                  <div style={{ display: "flex", flexDirection: "column", gap: "8px", borderTop: "1px solid var(--border-color)", paddingTop: "12px" }}>
+                    <div style={{ fontSize: "0.76rem", fontWeight: 700, color: "var(--text-secondary)", textTransform: "uppercase", letterSpacing: "0.04em" }}>
+                      Añadir Ingrediente Extra Adicional
+                    </div>
+                    <div style={{ display: "flex", gap: "8px", flexWrap: "wrap" }}>
+                      <input
+                        type="text"
+                        placeholder="Ej. Queso extra, jalapeños..."
+                        className={styles.formInput}
+                        value={posCustomExtraName}
+                        onChange={(e) => setPosCustomExtraName(e.target.value)}
+                        style={{ flex: "2 1 160px", minWidth: 0 }}
+                      />
+                      <input
+                        type="number"
+                        min="0"
+                        step="any"
+                        placeholder="+$0"
+                        className={styles.formInput}
+                        value={posCustomExtraPrice}
+                        onChange={(e) => setPosCustomExtraPrice(e.target.value)}
+                        style={{ flex: "1 1 80px", maxWidth: "100px", minWidth: "70px" }}
+                      />
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const clean = posCustomExtraName.trim();
+                          if (!clean) return;
+                          const priceNum = Math.max(0, Number(posCustomExtraPrice) || 0);
+                          setPosModalExtras((prev) => [...prev, { name: clean, price: priceNum }]);
+                          setPosCustomExtraName("");
+                          setPosCustomExtraPrice("");
+                        }}
+                        style={{
+                          padding: "0 12px",
+                          background: "#000000",
+                          color: "#ffffff",
+                          border: "none",
+                          borderRadius: "6px",
+                          fontSize: "0.76rem",
+                          fontWeight: 600,
+                          cursor: "pointer"
+                        }}
+                      >
+                        Agregar
+                      </button>
+                    </div>
+                    {customAddedExtras.length > 0 && (
+                      <div style={{ display: "flex", flexWrap: "wrap", gap: "6px" }}>
+                        {customAddedExtras.map((ex, i) => (
+                          <span
+                            key={`${ex.name}-${i}`}
+                            style={{
+                              display: "inline-flex",
+                              alignItems: "center",
+                              gap: "5px",
+                              padding: "3px 8px",
+                              borderRadius: "999px",
+                              background: "rgba(16, 185, 129, 0.1)",
+                              color: "#065f46",
+                              fontSize: "0.74rem",
+                              fontWeight: 600
+                            }}
+                          >
+                            + {ex.name}{ex.price > 0 ? ` (+$${ex.price.toFixed(2)})` : ""}
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setPosModalExtras((prev) => prev.filter((item) => item !== ex))
+                              }
+                              style={{ background: "transparent", border: "none", cursor: "pointer", padding: 0, color: "inherit", display: "flex" }}
+                            >
+                              <X size={12} />
+                            </button>
+                          </span>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+
+                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", borderTop: "1px solid var(--border-color)", paddingTop: "14px" }}>
+                    <div>
+                      <span style={{ fontSize: "0.72rem", color: "var(--text-muted)", display: "block" }}>Precio unitario</span>
+                      <strong style={{ fontSize: "1.05rem", color: "var(--primary)" }}>${computedUnitTotal.toFixed(2)}</strong>
+                    </div>
+                    <div style={{ display: "flex", gap: "8px" }}>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setPosIngredientModalProduct(null);
+                          setPosEditingCartIdx(null);
+                        }}
+                        style={{
+                          padding: "8px 16px",
+                          borderRadius: "8px",
+                          border: "1px solid var(--border-color)",
+                          background: "#ffffff",
+                          color: "var(--text-primary)",
+                          fontWeight: 600,
+                          fontSize: "0.82rem",
+                          cursor: "pointer"
+                        }}
+                      >
+                        Cancelar
+                      </button>
+                      <button
+                        type="button"
+                        onClick={handleConfirmPosIngredients}
+                        style={{
+                          padding: "8px 18px",
+                          borderRadius: "8px",
+                          border: "none",
+                          background: "var(--primary)",
+                          color: "#ffffff",
+                          fontWeight: 700,
+                          fontSize: "0.82rem",
+                          cursor: "pointer"
+                        }}
+                      >
+                        Confirmar
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            );
+          })())}
           </div>
         </main>
       </div>

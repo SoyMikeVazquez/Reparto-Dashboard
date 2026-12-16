@@ -63,7 +63,7 @@ export const Navbar: React.FC<NavbarProps> = ({ activeTab }) => {
     },
     "corporate-mail": {
       title: "Correo Corporativo",
-      subtitle: "Consultas, categorización y envío directo desde admin@pideloseguro.com (Hostinger)"
+      subtitle: "Consultas, categorización y envío directo desde admin@pideloseguro.com"
     },
 
     // Broker

@@ -103,10 +103,13 @@ export const Sidebar: React.FC<SidebarProps> = ({
       .toUpperCase() || "AD";
   };
 
-  const isBroker = userRole?.toLowerCase().includes("broker");
-  const isRepartidor = userRole === "Repartidor" || !isAdmin;
+  const normalizedRole = (userRole || "").trim().toLowerCase();
+  const isBroker = normalizedRole.includes("broker");
+  const isClientMemberRole = ["dueño", "dueno", "personal", "usuario", "punto de venta"].includes(normalizedRole);
+  const isRepartidor = normalizedRole === "repartidor" || normalizedRole === "conductor" || (!isAdmin && !isClientMemberRole);
+  const isPersonal = normalizedRole === "personal";
 
-  // Determine nav items based on role: SuperAdmin -> Broker -> Repartidor -> Merchant / Cliente
+  // Determine nav items based on role: SuperAdmin -> Broker -> Repartidor -> Personal -> Dueño / Cliente
   let navItems: { id: string; label: string; icon: any }[] = [];
 
   if (superAdmin) {
@@ -134,12 +137,18 @@ export const Sidebar: React.FC<SidebarProps> = ({
       { id: "overview", label: "Resumen", icon: Compass },
       { id: "deliveries", label: "Gestionar Órdenes", icon: ClipboardList },
     ];
-  } else {
-    // Cliente / Comercio (Punto de venta, productos, Pedidos enviados, Sucursales, Personal, Personalización de web)
+  } else if (isPersonal) {
     navItems = [
       { id: "orders", label: "Punto de venta", icon: Store },
-      { id: "products", label: "Productos", icon: Package },
       { id: "deliveries", label: "Pedidos enviados", icon: ClipboardList },
+      { id: "products", label: "Productos", icon: Package },
+    ];
+  } else {
+    // Dueño / Administrador de Empresa (Punto de venta, Pedidos enviados, Productos, Sucursales, Personal, Personalización de web)
+    navItems = [
+      { id: "orders", label: "Punto de venta", icon: Store },
+      { id: "deliveries", label: "Pedidos enviados", icon: ClipboardList },
+      { id: "products", label: "Productos", icon: Package },
       { id: "branches", label: "Sucursales", icon: Building },
       { id: "personnel", label: "Personal", icon: Users },
       { id: "web-customization", label: "Personalización de web", icon: Globe },

@@ -103,7 +103,7 @@ export const CorporateMailScreen: React.FC = () => {
       const contentType = res.headers.get("content-type") || "";
       if (!contentType.includes("application/json")) {
         setBridgeStatus("unavailable");
-        setStatusMessage("El puente PHP (/hostinger-mail.php) solo se ejecuta cuando el sitio está publicado en tu servidor Hostinger.");
+        setStatusMessage("El servicio de correo corporativo solo se ejecuta cuando el sitio está publicado en producción.");
         setEmails([]);
         return;
       }
@@ -112,10 +112,10 @@ export const CorporateMailScreen: React.FC = () => {
       if (!res.ok || !data.ok) {
         if (data.needsConfig) {
           setBridgeStatus("needs_config");
-          setStatusMessage(data.error || "Falta crear hostinger-mail-config.php en Hostinger.");
+          setStatusMessage(data.error || "Falta completar la configuración del correo corporativo.");
         } else {
           setBridgeStatus("unavailable");
-          setStatusMessage(data.error || "No se pudo conectar a Hostinger IMAP.");
+          setStatusMessage(data.error || "No se pudo conectar al buzón corporativo.");
         }
         setEmails([]);
         return;
@@ -125,7 +125,7 @@ export const CorporateMailScreen: React.FC = () => {
       setEmails(Array.isArray(data.emails) ? data.emails : []);
     } catch {
       setBridgeStatus("unavailable");
-      setStatusMessage("No se encontró el endpoint /hostinger-mail.php en este entorno.");
+      setStatusMessage("No se encontró el servicio de correo corporativo en este entorno.");
       setEmails([]);
     } finally {
       setIsLoadingList(false);
@@ -203,7 +203,7 @@ export const CorporateMailScreen: React.FC = () => {
         }, 1100);
       }
     } catch {
-      setSendFeedback({ type: "err", text: "Error de conexión con /hostinger-mail.php." });
+      setSendFeedback({ type: "err", text: "Error de conexión con el servicio de correo." });
     } finally {
       setIsSending(false);
     }
@@ -359,7 +359,7 @@ export const CorporateMailScreen: React.FC = () => {
           <div className={styles.listScroll}>
             {isLoadingList ? (
               <div style={{ padding: "36px 16px", textAlign: "center", color: "var(--text-muted)", fontSize: "0.82rem" }}>
-                Cargando bandeja de Hostinger...
+                Cargando bandeja de correo...
               </div>
             ) : filteredEmails.length === 0 ? (
               <div style={{ padding: "36px 16px", textAlign: "center", color: "var(--text-muted)", fontSize: "0.82rem" }}>
@@ -403,7 +403,7 @@ export const CorporateMailScreen: React.FC = () => {
                 Selecciona un correo para leerlo y categorizarlo
               </div>
               <div style={{ fontSize: "0.78rem", marginTop: "4px" }}>
-                Conectado a admin@pideloseguro.com (Hostinger IMAP / SMTP)
+                Conectado a admin@pideloseguro.com
               </div>
             </div>
           ) : isLoadingDetail ? (

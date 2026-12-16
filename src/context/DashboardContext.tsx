@@ -26,6 +26,15 @@ export interface Driver {
   fotosVehiculo?: string[];
 }
 
+export interface OrderProductItem {
+  id: string;
+  name: string;
+  quantity: number;
+  price: number;
+  removedIngredients?: string[];
+  addedExtras?: { name: string; price: number }[];
+}
+
 export interface Order {
   id: string;
   createdAt: string;
@@ -36,7 +45,7 @@ export interface Order {
   status: 'creada' | 'en_preparacion' | 'lista' | 'en_camino' | 'entregada' | 'cancelada';
   idEmpresa: string;
   idSucursal: string;
-  products: { id: string; name: string; quantity: number; price: number }[];
+  products: OrderProductItem[];
   tipoEntrega?: 'a_domicilio' | 'para_llevar' | 'para_comer_aqui' | 'para_recoger' | 'por_app';
   metodoPago?: 'efectivo' | 'tarjeta' | 'transferencia' | string;
   repartidorId?: string | null;
@@ -59,6 +68,13 @@ export interface Delivery {
   orderId?: string;
 }
 
+export interface ProductIngredient {
+  id: string;
+  name: string;
+  extraPrice: number;
+  includedByDefault: boolean;
+}
+
 export interface Product {
   id: string;
   name: string;
@@ -68,6 +84,7 @@ export interface Product {
   idEmpresa?: string;
   idSucursales?: string[];
   fotos?: string[];
+  ingredientes?: ProductIngredient[];
 }
 
 export interface TarifaItem {
@@ -120,6 +137,17 @@ export interface DbUserRow {
   IDEmpresa?: string | null;
 }
 
+export interface DeliveryAlert {
+  id: string;
+  type: "taken" | "canceled";
+  deliveryId: string;
+  orderId?: string;
+  customerName: string;
+  driverName?: string;
+  message: string;
+  timestamp: string;
+}
+
 export interface Settings {
   mapboxToken: string;
   simulationSpeed: number;
@@ -135,6 +163,9 @@ interface DashboardContextType {
   products: Product[];
   branches: Branch[];
   orders: Order[];
+  deliveryAlerts: DeliveryAlert[];
+  driverDirectory: Record<string, { name: string; phone?: string; vehicle?: string }>;
+  dismissDeliveryAlert: (alertId: string) => void;
   settings: Settings;
   currentCompanyId: string;
   setCurrentCompanyId: (id: string) => void;
@@ -324,7 +355,8 @@ const mapProductToDb = (prod: Product): any => ({
   category: prod.category,
   idEmpresa: prod.idEmpresa,
   IDSucursal: prod.idSucursales || [],
-  FotosProducto: prod.fotos || []
+  FotosProducto: prod.fotos || [],
+  ingredientes: Array.isArray(prod.ingredientes) ? prod.ingredientes : []
 });
 
 const mapDbToProduct = (row: any): Product => {
@@ -346,6 +378,46 @@ const mapDbToProduct = (row: any): Product => {
     }
   }
 
+  let rawIngredients: any[] = [];
+  if (row.ingredientes) {
+    try {
+      rawIngredients = typeof row.ingredientes === "string" ? JSON.parse(row.ingredientes) : row.ingredientes;
+    } catch {
+      rawIngredients = [];
+    }
+  }
+  const ingredientes: ProductIngredient[] = Array.isArray(rawIngredients)
+    ? rawIngredients
+        .map((ing: any, idx: number): ProductIngredient | null => {
+          if (typeof ing === "string") {
+            const trimmed = ing.trim();
+            if (!trimmed) return null;
+            return {
+              id: `ing-${idx}-${trimmed.toLowerCase().replace(/\s+/g, "-")}`,
+              name: trimmed,
+              extraPrice: 0,
+              includedByDefault: true
+            };
+          }
+          if (ing && typeof ing === "object") {
+            const name = String(ing.name || ing.nombre || "").trim();
+            if (!name) return null;
+            return {
+              id: String(ing.id || `ing-${idx}-${name.toLowerCase().replace(/\s+/g, "-")}`),
+              name,
+              extraPrice: Number(ing.extraPrice ?? ing.precio_extra ?? ing.precio ?? 0) || 0,
+              includedByDefault: ing.includedByDefault !== undefined
+                ? Boolean(ing.includedByDefault)
+                : ing.incluido !== undefined
+                  ? Boolean(ing.incluido)
+                  : true
+            };
+          }
+          return null;
+        })
+        .filter((item): item is ProductIngredient => item !== null)
+    : [];
+
   return {
     id: row.id,
     name: row.name,
@@ -354,7 +426,8 @@ const mapDbToProduct = (row: any): Product => {
     category: row.category || "Otros",
     idEmpresa: row.idEmpresa,
     idSucursales: Array.isArray(idSucursales) ? idSucursales : [],
-    fotos: Array.isArray(fotos) ? fotos : []
+    fotos: Array.isArray(fotos) ? fotos : [],
+    ingredientes
   };
 };
 
@@ -790,6 +863,96 @@ const notifyAffiliatedBrokersByEmail = async (
   }
 };
 
+// Helper: Notify company owners/admins (users with Rol = 'Administrador' or 'Dueño' for IDEmpresa)
+// when a Broker driver selects a delivery or cancels it
+const notifyCompanyOwnersByEmail = async (
+  companyId: string,
+  eventType: "taken" | "canceled",
+  details: {
+    deliveryId: string;
+    orderId?: string;
+    customerName: string;
+    address: string;
+    itemsText?: string;
+    driverName?: string;
+  }
+) => {
+  try {
+    if (!companyId) return;
+
+    const { data: usersRows } = await supabase
+      .from("users")
+      .select("mail, name, Rol, isAdmin")
+      .eq("IDEmpresa", companyId);
+
+    const recipientEmails = new Set<string>();
+    const recipientNames: string[] = [];
+
+    (usersRows || []).forEach((u: any) => {
+      const roleStr = String(u.Rol || "").trim().toLowerCase();
+      const isOwnerOrAdmin =
+        roleStr === "administrador" ||
+        roleStr === "dueño" ||
+        roleStr === "dueno" ||
+        u.isAdmin === true;
+      if (isOwnerOrAdmin && u.mail) {
+        recipientEmails.add(String(u.mail).trim().toLowerCase());
+        if (u.name) recipientNames.push(u.name);
+      }
+    });
+
+    if (recipientEmails.size === 0) return;
+
+    let companyName = companyId;
+    const { data: compRow } = await supabase
+      .from("Empresa")
+      .select("NombreEmpresa, Nombre_Empresa")
+      .eq("idEmpresa", companyId)
+      .maybeSingle();
+    if (compRow) {
+      companyName = (compRow as any).NombreEmpresa || (compRow as any).Nombre_Empresa || companyName;
+    }
+
+    const folio = String(details.orderId || details.deliveryId).slice(-8).toUpperCase();
+    const isTaken = eventType === "taken";
+    const subject = isTaken
+      ? `Repartidor asignado a tu pedido #${folio} - ${companyName}`
+      : `Pedido cancelado en Delivery #${folio} - ${companyName}`;
+
+    const accentColor = isTaken ? "#059669" : "#dc2626";
+    const headline = isTaken
+      ? "Un repartidor ha seleccionado tu pedido para llevar"
+      : "El pedido de delivery ha sido cancelado";
+    const subtext = isTaken
+      ? `El repartidor <strong>${details.driverName || "asignado"}</strong> tomó el pedido en la aplicación de reparto.`
+      : `El envío correspondiente al pedido fue marcado como <strong>Cancelado</strong>${details.driverName ? ` (Repartidor: ${details.driverName})` : ""}.`;
+
+    const emailHtml = `
+      <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; padding: 24px; border: 1px solid #e2e8f0; border-radius: 10px; max-width: 600px; color: #0f172a; background: #ffffff;">
+        <div style="border-bottom: 2px solid ${accentColor}; padding-bottom: 12px; margin-bottom: 16px;">
+          <h2 style="color: ${accentColor}; margin: 0; font-size: 18px;">${headline}</h2>
+          <p style="margin: 4px 0 0; font-size: 13px; color: #475569;">${subtext}</p>
+        </div>
+        <div style="background-color: #f8fafc; border: 1px solid #e2e8f0; padding: 14px 16px; border-radius: 8px; margin-bottom: 14px; font-size: 14px; line-height: 1.6;">
+          <div><strong>Negocio:</strong> ${companyName}</div>
+          <div><strong>Pedido / Folio:</strong> #${details.orderId || details.deliveryId}</div>
+          <div><strong>Cliente:</strong> ${details.customerName}</div>
+          <div><strong>Dirección:</strong> ${details.address || "No especificada"}</div>
+          ${details.itemsText ? `<div><strong>Artículos:</strong> ${details.itemsText}</div>` : ""}
+          ${details.driverName ? `<div><strong>Repartidor:</strong> ${details.driverName}</div>` : ""}
+        </div>
+        <p style="font-size: 12px; color: #64748b; margin: 0;">
+          Notificación enviada a administradores/dueños de ${companyName} (${recipientNames.join(", ") || Array.from(recipientEmails).join(", ")}).
+        </p>
+      </div>
+    `;
+
+    await sendNotificationEmail(Array.from(recipientEmails), subject, emailHtml);
+  } catch (err) {
+    console.warn("Error notifying company owners by email:", err);
+  }
+};
+
 export const DashboardProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [drivers, setDrivers] = useState<Driver[]>([]);
   const [deliveries, setDeliveries] = useState<Delivery[]>([]);
@@ -797,8 +960,22 @@ export const DashboardProvider: React.FC<{ children: React.ReactNode }> = ({ chi
   const [products, setProducts] = useState<Product[]>([]);
   const [branches, setBranches] = useState<Branch[]>([]);
   const [orders, setOrders] = useState<Order[]>([]);
+  const [deliveryAlerts, setDeliveryAlerts] = useState<DeliveryAlert[]>([]);
+  const [driverDirectory, setDriverDirectory] = useState<Record<string, { name: string; phone?: string; vehicle?: string }>>({});
   const [isSupabaseEnabled, setIsSupabaseEnabled] = useState(false);
   const isSupabaseEnabledRef = useRef(false);
+  const prevDeliveriesMapRef = useRef<Map<string, Delivery>>(new Map());
+  const hasInitialDeliveriesSyncRef = useRef(false);
+  const notifiedDeliveryEventsRef = useRef<Set<string>>(new Set());
+  const driverDirectoryRef = useRef<Record<string, { name: string; phone?: string; vehicle?: string }>>({});
+
+  useEffect(() => {
+    driverDirectoryRef.current = driverDirectory;
+  }, [driverDirectory]);
+
+  const dismissDeliveryAlert = (alertId: string) => {
+    setDeliveryAlerts(prev => prev.filter(a => a.id !== alertId));
+  };
 
   useEffect(() => {
     isSupabaseEnabledRef.current = isSupabaseEnabled;
@@ -884,18 +1061,31 @@ export const DashboardProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       }
 
       try {
-        // A. Load Drivers (from users table where Rol = 'Conductor')
+        // A. Load Drivers (from users Rol='Conductor' + repartidores table for Broker drivers)
         let loadedDrivers: Driver[] = [];
+        const nextDirectory: Record<string, { name: string; phone?: string; vehicle?: string }> = {};
         try {
-          const { data: dbDrivers, error: drvErr } = await supabase
-            .from("users")
-            .select("*")
-            .eq("IDEmpresa", currentCompanyId)
-            .eq("Rol", "Conductor");
-          if (!drvErr && dbDrivers && dbDrivers.length > 0) {
-            loadedDrivers = dbDrivers.map(mapDbUserToDriver);
+          const [drvUsersRes, repTableRes] = await Promise.all([
+            supabase
+              .from("users")
+              .select("*")
+              .eq("IDEmpresa", currentCompanyId)
+              .eq("Rol", "Conductor"),
+            supabase
+              .from("repartidores")
+              .select("*")
+          ]);
+
+          if (!drvUsersRes.error && drvUsersRes.data && drvUsersRes.data.length > 0) {
+            loadedDrivers = drvUsersRes.data.map(mapDbUserToDriver);
+            loadedDrivers.forEach(d => {
+              nextDirectory[String(d.id)] = {
+                name: d.name,
+                phone: d.phone,
+                vehicle: d.vehicle
+              };
+            });
           } else if (currentCompanyId === "emp-mock-1") {
-            // Seed a fallback set in users only for the mock company
             const seededDrivers = INITIAL_DRIVERS.map(d => ({
               IDUser: d.id,
               name: d.name,
@@ -915,17 +1105,37 @@ export const DashboardProvider: React.FC<{ children: React.ReactNode }> = ({ chi
             const { error: seedErr } = await supabase.from("users").insert(seededDrivers);
             if (seedErr) console.warn("Failed to seed drivers in users table:", seedErr);
             loadedDrivers = INITIAL_DRIVERS.map(d => ({ ...d, idEmpresa: currentCompanyId }));
-          } else {
-            loadedDrivers = [];
+          }
+
+          if (!repTableRes.error && Array.isArray(repTableRes.data)) {
+            repTableRes.data.forEach((r: any) => {
+              const rId = String(r.id_repartidor || r.id || "").trim();
+              if (rId) {
+                nextDirectory[rId] = {
+                  name: r.name || r.nombre || "Repartidor",
+                  phone: r.phone ? String(r.phone) : undefined,
+                  vehicle: r.vehicle || r.TipoVehiculo || undefined
+                };
+              }
+              if (r.id && String(r.id) !== rId) {
+                nextDirectory[String(r.id)] = {
+                  name: r.name || r.nombre || "Repartidor",
+                  phone: r.phone ? String(r.phone) : undefined,
+                  vehicle: r.vehicle || r.TipoVehiculo || undefined
+                };
+              }
+            });
           }
         } catch (err) {
-          console.warn("Failed to load drivers from users table:", err);
+          console.warn("Failed to load drivers directory:", err);
           if (currentCompanyId === "emp-mock-1") {
             loadedDrivers = INITIAL_DRIVERS.map(d => ({ ...d, idEmpresa: currentCompanyId }));
           } else {
             loadedDrivers = [];
           }
         }
+        setDriverDirectory(nextDirectory);
+        driverDirectoryRef.current = nextDirectory;
 
         // B. Load Deliveries
         const { data: dbDeliveries, error: delErr } = await supabase
@@ -1124,6 +1334,11 @@ export const DashboardProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         }
 
         // Enable real-time syncing if all tables exist
+        const initialSnap = new Map<string, Delivery>();
+        loadedDeliveries.forEach(d => initialSnap.set(d.id, d));
+        prevDeliveriesMapRef.current = initialSnap;
+        hasInitialDeliveriesSyncRef.current = true;
+
         setDrivers(loadedDrivers);
         setDeliveries(loadedDeliveries);
         setPersonnel(loadedStaff);
@@ -1179,6 +1394,46 @@ export const DashboardProvider: React.FC<{ children: React.ReactNode }> = ({ chi
   useEffect(() => {
     if (!currentCompanyId) return;
 
+    const resolveDriverNameAsync = async (driverId: string | null | undefined): Promise<string> => {
+      if (!driverId) return "Repartidor";
+      const key = String(driverId).trim();
+      if (driverDirectoryRef.current[key]?.name) {
+        return driverDirectoryRef.current[key].name;
+      }
+      try {
+        const { data: repRow } = await supabase
+          .from("repartidores")
+          .select("id, id_repartidor, name, phone, vehicle")
+          .or(`id.eq.${key},id_repartidor.eq.${key}`)
+          .maybeSingle();
+        if (repRow && (repRow as any).name) {
+          const foundName = String((repRow as any).name);
+          setDriverDirectory(prev => ({
+            ...prev,
+            [key]: {
+              name: foundName,
+              phone: (repRow as any).phone ? String((repRow as any).phone) : undefined,
+              vehicle: (repRow as any).vehicle || undefined
+            }
+          }));
+          return foundName;
+        }
+        const { data: usrRow } = await supabase
+          .from("users")
+          .select("name")
+          .eq("IDUser", key)
+          .maybeSingle();
+        if (usrRow && (usrRow as any).name) {
+          const foundName = String((usrRow as any).name);
+          setDriverDirectory(prev => ({ ...prev, [key]: { name: foundName } }));
+          return foundName;
+        }
+      } catch {
+        // Fallback silently
+      }
+      return "Repartidor";
+    };
+
     const syncLiveOrdersAndDeliveries = async () => {
       try {
         const [delRes, ordRes] = await Promise.all([
@@ -1186,10 +1441,98 @@ export const DashboardProvider: React.FC<{ children: React.ReactNode }> = ({ chi
           supabase.from("ordenes").select("*").eq("id_empresa", currentCompanyId).order("id", { ascending: false })
         ]);
 
-        if (!delRes.error && delRes.data && delRes.data.length > 0) {
-          setDeliveries(delRes.data.map(mapDbToDelivery));
+        if (!delRes.error && Array.isArray(delRes.data)) {
+          const nextDeliveries = delRes.data.map(mapDbToDelivery);
+
+          if (hasInitialDeliveriesSyncRef.current) {
+            for (const nextDel of nextDeliveries) {
+              const prevDel = prevDeliveriesMapRef.current.get(nextDel.id);
+              const nextStatus = String(nextDel.status || "").toLowerCase();
+              const prevStatus = String(prevDel?.status || "").toLowerCase();
+              const isCanceled = nextStatus === "canceled" || nextStatus === "cancelled";
+              const wasCanceled = prevStatus === "canceled" || prevStatus === "cancelled";
+
+              // 1. Detect driver taking the delivery (from Repartidor app / Broker)
+              const newlyTaken =
+                Boolean(nextDel.driverId) &&
+                !isCanceled &&
+                (!prevDel ||
+                  !prevDel.driverId ||
+                  (prevStatus === "pending" && (nextStatus === "assigned" || nextStatus === "transit")));
+
+              if (newlyTaken && nextDel.driverId) {
+                const eventKey = `${nextDel.id}:taken:${nextDel.driverId}`;
+                if (!notifiedDeliveryEventsRef.current.has(eventKey)) {
+                  notifiedDeliveryEventsRef.current.add(eventKey);
+                  const driverName = await resolveDriverNameAsync(nextDel.driverId);
+                  const folio = String(nextDel.orderId || nextDel.id).slice(-8).toUpperCase();
+                  setDeliveryAlerts(prev => [
+                    {
+                      id: eventKey,
+                      type: "taken",
+                      deliveryId: nextDel.id,
+                      orderId: nextDel.orderId,
+                      customerName: nextDel.customer,
+                      driverName,
+                      message: `El repartidor ${driverName} tomó el pedido #${folio} (${nextDel.customer}) para llevar.`,
+                      timestamp: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })
+                    },
+                    ...prev.slice(0, 9)
+                  ]);
+                  notifyCompanyOwnersByEmail(currentCompanyId, "taken", {
+                    deliveryId: nextDel.id,
+                    orderId: nextDel.orderId,
+                    customerName: nextDel.customer,
+                    address: nextDel.address,
+                    itemsText: nextDel.items,
+                    driverName
+                  });
+                }
+              }
+
+              // 2. Detect delivery cancellation
+              if (isCanceled && prevDel && !wasCanceled) {
+                const cancelKey = `${nextDel.id}:canceled`;
+                if (!notifiedDeliveryEventsRef.current.has(cancelKey)) {
+                  notifiedDeliveryEventsRef.current.add(cancelKey);
+                  const driverName = nextDel.driverId
+                    ? await resolveDriverNameAsync(nextDel.driverId)
+                    : undefined;
+                  const folio = String(nextDel.orderId || nextDel.id).slice(-8).toUpperCase();
+                  setDeliveryAlerts(prev => [
+                    {
+                      id: cancelKey,
+                      type: "canceled",
+                      deliveryId: nextDel.id,
+                      orderId: nextDel.orderId,
+                      customerName: nextDel.customer,
+                      driverName,
+                      message: `El pedido #${folio} (${nextDel.customer}) fue cancelado en Delivery.`,
+                      timestamp: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })
+                    },
+                    ...prev.slice(0, 9)
+                  ]);
+                  notifyCompanyOwnersByEmail(currentCompanyId, "canceled", {
+                    deliveryId: nextDel.id,
+                    orderId: nextDel.orderId,
+                    customerName: nextDel.customer,
+                    address: nextDel.address,
+                    itemsText: nextDel.items,
+                    driverName
+                  });
+                }
+              }
+            }
+          } else {
+            hasInitialDeliveriesSyncRef.current = true;
+          }
+
+          const nextSnap = new Map<string, Delivery>();
+          nextDeliveries.forEach(d => nextSnap.set(d.id, d));
+          prevDeliveriesMapRef.current = nextSnap;
+          setDeliveries(nextDeliveries);
         }
-        if (!ordRes.error && ordRes.data && ordRes.data.length > 0) {
+        if (!ordRes.error && Array.isArray(ordRes.data)) {
           setOrders(ordRes.data.map(mapDbToOrder));
         }
       } catch {
@@ -1291,7 +1634,7 @@ export const DashboardProvider: React.FC<{ children: React.ReactNode }> = ({ chi
                   const recipient = "admin@pideloseguro.com";
                   const emailHtml = `
                     <div style="font-family: sans-serif; padding: 20px; border: 1px solid #eaeaea; border-radius: 10px; max-width: 600px;">
-                      <h2 style="color: #F7340C; border-bottom: 2px solid #F7340C; padding-bottom: 10px; margin-top:0;">📦 Entrega Completada Exitosamente</h2>
+                      <h2 style="color: #F7340C; border-bottom: 2px solid #F7340C; padding-bottom: 10px; margin-top:0;">Entrega Completada Exitosamente</h2>
                       <p>Hola Dispatcher,</p>
                       <p>Te informamos que el pedido de <strong>${completedDel.customer}</strong> ha sido entregado correctamente.</p>
                       <div style="background-color: #f9f9f9; padding: 15px; border-radius: 5px; margin: 15px 0;">
@@ -1304,7 +1647,7 @@ export const DashboardProvider: React.FC<{ children: React.ReactNode }> = ({ chi
                       <p style="font-size: 0.85rem; color: #666;">Sistema de Notificación Automática Pídelo Seguro.</p>
                     </div>
                   `;
-                  sendNotificationEmail(recipient, `✅ Pedido Entregado - ${completedDel.customer}`, emailHtml);
+                  sendNotificationEmail(recipient, `Pedido Entregado - ${completedDel.customer}`, emailHtml);
                 }
               }
 
@@ -1711,7 +2054,7 @@ export const DashboardProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     if (updatedDriver) {
       const emailHtml = `
         <div style="font-family: sans-serif; padding: 20px; border: 1px solid #dc2626; border-radius: 10px; max-width: 600px;">
-          <h2 style="color: #dc2626; border-bottom: 2px solid #dc2626; padding-bottom: 10px; margin-top: 0;">🚨 Alerta Crítica de Incidencia en Ruta</h2>
+          <h2 style="color: #dc2626; border-bottom: 2px solid #dc2626; padding-bottom: 10px; margin-top: 0;">Alerta Crítica de Incidencia en Ruta</h2>
           <p>Atención Dispatchers / Soporte,</p>
           <p>Se ha reportado una falla en ruta para el siguiente repartidor:</p>
           <div style="background-color: #fef2f2; padding: 15px; border-radius: 5px; margin: 15px 0; border: 1px solid #fca5a5;">
@@ -1726,7 +2069,7 @@ export const DashboardProvider: React.FC<{ children: React.ReactNode }> = ({ chi
           <p style="font-size: 0.85rem; color: #666; margin-top: 20px;">Pídelo Seguro GPS - Alerta de Sistema.</p>
         </div>
       `;
-      sendNotificationEmail("admin@pideloseguro.com", `🚨 ALERTA: Falla en Ruta - ${driverName}`, emailHtml);
+      sendNotificationEmail("admin@pideloseguro.com", `ALERTA: Falla en Ruta - ${driverName}`, emailHtml);
     }
   };
 
@@ -1792,24 +2135,28 @@ export const DashboardProvider: React.FC<{ children: React.ReactNode }> = ({ chi
 
     if (isSupabaseEnabledRef.current) {
       try {
+        const extUpdate = {
+          name: staff.name,
+          mail: staff.email,
+          Rol: staff.role,
+          foto: staff.foto ?? null,
+          Sucursales: staff.sucursales || []
+        };
         const { error } = await supabase
           .from("users")
-          .update({
-            name: staff.name,
-            mail: staff.email,
-            Rol: staff.role,
-            phone: staff.phone ? Number(String(staff.phone).replace(/\D/g, '')) : null,
-            foto: staff.foto,
-            status: staff.status || "active",
-            shift: staff.shift || "Matutino",
-            Sucursales: staff.sucursales || [],
-            TipoVehiculo: staff.role === "Repartidor" ? staff.vehicle : null,
-            ModeloVehiculo: staff.role === "Repartidor" ? staff.modelo : null,
-            Placas: staff.role === "Repartidor" ? staff.placas : null,
-            FotosDelVehiculo: staff.role === "Repartidor" ? staff.fotosVehiculo || [] : []
-          })
+          .update(extUpdate)
           .eq("IDUser", staff.id);
-        if (error) throw error;
+        if (error) {
+          const { error: fallbackErr } = await supabase
+            .from("users")
+            .update({
+              name: staff.name,
+              mail: staff.email,
+              Rol: staff.role
+            })
+            .eq("IDUser", staff.id);
+          if (fallbackErr) throw fallbackErr;
+        }
       } catch (err) {
         console.error("Error updating staff user in Supabase:", err);
       }
@@ -2083,7 +2430,19 @@ export const DashboardProvider: React.FC<{ children: React.ReactNode }> = ({ chi
 
     if (isTakeawayOrDelivery) {
       const itemsText = Array.isArray(newOrder.products)
-        ? newOrder.products.map((p: any) => `${p.quantity || 1}x ${p.name || "Producto"}`).join(", ")
+        ? newOrder.products
+            .map((p: any) => {
+              const mods: string[] = [];
+              if (Array.isArray(p.removedIngredients) && p.removedIngredients.length > 0) {
+                mods.push(...p.removedIngredients.map((r: string) => `Sin ${r}`));
+              }
+              if (Array.isArray(p.addedExtras) && p.addedExtras.length > 0) {
+                mods.push(...p.addedExtras.map((ex: any) => `+ Extra ${ex.name}`));
+              }
+              const modSuffix = mods.length > 0 ? ` (${mods.join(", ")})` : "";
+              return `${p.quantity || 1}x ${p.name || "Producto"}${modSuffix}`;
+            })
+            .join(", ")
         : "Entrega a domicilio";
 
       // Determinar coordenadas con fallback a la sucursal seleccionada si faltan
@@ -2212,6 +2571,9 @@ export const DashboardProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         products,
         branches,
         orders,
+        deliveryAlerts,
+        driverDirectory,
+        dismissDeliveryAlert,
         settings,
         currentCompanyId,
         setCurrentCompanyId,

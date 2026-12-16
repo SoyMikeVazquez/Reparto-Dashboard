@@ -166,6 +166,12 @@
     height: auto;
     overflow: visible;
   }
+
+  .sidebarPanel {
+    height: auto;
+    overflow: visible;
+    min-width: 0;
+  }
 }
 
 .sidebarPanel {
@@ -326,6 +332,9 @@
   border-radius: var(--radius-md);
   padding: 10px 14px;
   font-size: 0.85rem;
+  max-width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
   transition: all var(--transition-fast);
 }
 
@@ -695,6 +704,102 @@
     height: auto !important;
     overflow: visible !important;
     padding: 14px !important;
+  }
+
+  .deliveriesGrid {
+    gap: 14px;
+  }
+
+  .formCard {
+    padding: 14px;
+  }
+
+  .posCatalogPanel,
+  .posCartPanel {
+    padding: 14px !important;
+  }
+}
+
+/* Client Dashboard Mobile Responsive Helpers */
+.mobileStackTwoCol {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+  width: 100%;
+}
+
+.mobileStackThreeCol {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+  width: 100%;
+}
+
+.mobileStackAsymCol {
+  display: grid;
+  grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+  gap: 20px;
+  width: 100%;
+}
+
+.clientOrdersPanel {
+  padding: 24px;
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  border-radius: var(--radius-lg);
+  border: 1px solid var(--border-color);
+  background: var(--bg-card);
+  gap: 16px;
+  overflow: hidden;
+}
+
+.posCatalogGrid {
+  flex-grow: 1;
+  overflow-y: auto;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(160px, 1fr));
+  gap: 16px;
+  padding-right: 6px;
+  min-height: 0;
+}
+
+@media (max-width: 900px) {
+  .mobileStackAsymCol {
+    grid-template-columns: 1fr;
+    gap: 14px;
+  }
+}
+
+@media (max-width: 768px) {
+  .mobileStackTwoCol,
+  .mobileStackThreeCol {
+    grid-template-columns: 1fr;
+    gap: 12px;
+  }
+
+  .clientOrdersPanel {
+    height: auto !important;
+    overflow: visible !important;
+    padding: 14px !important;
+    gap: 12px;
+  }
+
+  .posCatalogGrid {
+    padding-right: 0;
+    gap: 12px;
+  }
+}
+
+@media (max-width: 480px) {
+  .gridList {
+    grid-template-columns: 1fr;
+    gap: 12px;
+  }
+
+  .posCatalogGrid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
   }
 }
 

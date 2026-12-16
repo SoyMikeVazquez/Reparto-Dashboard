@@ -322,6 +322,7 @@ export default function Login() {
               companyLogo,
               IDEmpresa: dbUser.IDEmpresa,
               superAdmin: dbUser.superAdmin,
+              isAdmin: dbUser.isAdmin,
               authProvider: "supabase"
             })
           );
@@ -423,7 +424,7 @@ export default function Login() {
 
     if (authErrorMsg) {
       if (authErrorMsg.toLowerCase().includes("email not confirmed")) {
-        setError("El correo electrónico aún no ha sido confirmado. Revisa tu bandeja de entrada o confirma la cuenta en Supabase.");
+        setError("El correo electrónico aún no ha sido confirmado. Revisa tu bandeja de entrada para activarlo.");
       } else if (authErrorMsg.toLowerCase().includes("invalid login credentials")) {
         setError("Correo o contraseña incorrectos. Verifica tus credenciales.");
       } else {
@@ -560,7 +561,7 @@ export default function Login() {
       console.warn("Supabase database registration failed or offline:", err);
       const errMsg = err instanceof Error ? err.message : String(err);
       if (errMsg.includes("already registered") || errMsg.includes("User already exists")) {
-        setError("Este correo electrónico ya está registrado en Supabase.");
+        setError("Este correo electrónico ya está registrado en la plataforma.");
         setIsLoading(false);
         return;
       }
@@ -616,8 +617,8 @@ export default function Login() {
     // Show success details
     setMessage(
       registeredInDb
-        ? "¡Registro exitoso en Supabase! Ya puedes iniciar sesión."
-        : "Registro exitoso en modo local (sin tablas Supabase). Ya puedes iniciar sesión."
+        ? "¡Registro exitoso! Ya puedes iniciar sesión."
+        : "Registro exitoso en modo local. Ya puedes iniciar sesión."
     );
     
     // Auto switch to login after 2.5 seconds

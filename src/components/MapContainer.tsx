@@ -246,7 +246,7 @@ export const MapContainer: React.FC<MapContainerProps> = ({
             color: white; 
             font-size: 0.65rem; 
             font-weight: 800;
-          ">📦</div>
+          ">P</div>
         </div>
       `;
 
@@ -508,7 +508,7 @@ export const MapContainer: React.FC<MapContainerProps> = ({
         inner.style.color = "white";
         inner.style.fontSize = "0.65rem";
         inner.style.fontWeight = "800";
-        inner.innerHTML = "📦";
+        inner.textContent = "P";
         el.appendChild(inner);
 
         const popup = new mapboxgl.Popup({ offset: 15 }).setHTML(`
@@ -783,8 +783,8 @@ export const MapContainer: React.FC<MapContainerProps> = ({
         // Add custom zoom controls in top-left
         L.control.zoom({ position: "topleft" }).addTo(map);
 
-        // Dark-mode themed CartoDB Voyager tiles
-        L.tileLayer("https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png", {
+        // Clean OpenStreetMap fallback tiles when Mapbox token is not configured
+        L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
           maxZoom: 19
         }).addTo(map);
 
@@ -847,12 +847,12 @@ export const MapContainer: React.FC<MapContainerProps> = ({
         {mapType === "mapbox" ? (
           <div className={`${styles.badge} ${styles.mapboxBadge}`}>
             <Navigation size={12} className="pulsing-cyan" />
-            Motor Vectorial: Mapbox GL
+            Mapa en Vivo
           </div>
         ) : mapType === "leaflet" ? (
           <div className={`${styles.badge} ${styles.leafletBadge}`}>
             <Layers size={12} />
-            Motor Abierto: Leaflet Map
+            Mapa Interactivo
           </div>
         ) : null}
       </div>

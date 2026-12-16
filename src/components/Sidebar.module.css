@@ -56,18 +56,18 @@
   align-items: center;
   justify-content: center;
   gap: 8px;
-  height: 106px;
-  min-height: 106px;
-  padding: 16px 12px;
+  height: 112px;
+  min-height: 112px;
+  padding: 14px 12px;
   border-bottom: none;
   overflow: hidden;
   flex-shrink: 0;
 }
 
 .collapsed .brand {
-  height: 106px;
-  min-height: 106px;
-  padding: 16px 8px;
+  height: 112px;
+  min-height: 112px;
+  padding: 14px 5px;
   gap: 0;
 }
 
@@ -82,8 +82,8 @@
 }
 
 .companyLogoImg {
-  width: 48px;
-  height: 48px;
+  width: 62px;
+  height: 62px;
   border-radius: var(--radius-sm);
   object-fit: contain;
   background: #ffffff;
@@ -93,20 +93,20 @@
 }
 
 .platformLogoImg {
-  width: 58px;
-  height: 58px;
+  width: 76px;
+  height: 76px;
   object-fit: contain;
   transition: transform 0.22s ease;
 }
 
 .collapsed .platformLogoImg {
-  width: 48px;
-  height: 48px;
+  width: 62px;
+  height: 62px;
 }
 
 .collapsed .companyLogoImg {
-  width: 42px;
-  height: 42px;
+  width: 55px;
+  height: 55px;
 }
 
 .collapsed .logo {

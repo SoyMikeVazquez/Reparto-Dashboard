@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState, useEffect, useMemo } from "react";
+import { createPortal } from "react-dom";
 import { supabase } from "../utils/supabaseClient";
 import { Calendar, Clock, ChevronLeft, ChevronRight, X, Activity, LogIn } from "lucide-react";
 
@@ -224,31 +225,36 @@ export const DriverActivityModal: React.FC<DriverActivityModalProps> = ({
     };
   };
 
-  return (
+  if (typeof document === "undefined") return null;
+
+  return createPortal(
     <div
+      onClick={onClose}
       style={{
         position: "fixed",
         inset: 0,
-        backgroundColor: "rgba(0, 0, 0, 0.55)",
-        backdropFilter: "blur(4px)",
+        backgroundColor: "rgba(248, 250, 252, 0.35)",
+        backdropFilter: "blur(8px)",
+        WebkitBackdropFilter: "blur(8px)",
         display: "flex",
         alignItems: "center",
         justifyContent: "center",
-        zIndex: 9999,
+        zIndex: 99999,
         padding: "16px"
       }}
     >
       <div
-        className="glass-panel"
+        onClick={(e) => e.stopPropagation()}
         style={{
           background: "#ffffff",
-          borderRadius: "18px",
+          borderRadius: "16px",
+          border: "1px solid var(--border-color)",
           maxWidth: "820px",
           width: "100%",
           maxHeight: "92vh",
           overflowY: "auto",
           padding: "22px",
-          boxShadow: "0 20px 55px rgba(0, 0, 0, 0.22)",
+          boxShadow: "0 18px 40px rgba(15, 23, 42, 0.12)",
           display: "flex",
           flexDirection: "column",
           gap: "16px"
@@ -483,6 +489,7 @@ export const DriverActivityModal: React.FC<DriverActivityModalProps> = ({
           )}
         </div>
       </div>
-    </div>
+    </div>,
+    document.body
   );
 };

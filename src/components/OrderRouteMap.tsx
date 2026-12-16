@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useEffect, useRef } from "react";
+import { useDashboard } from "../context/DashboardContext";
 
 interface OrderRouteMapProps {
   start: [number, number];
@@ -9,6 +10,7 @@ interface OrderRouteMapProps {
 }
 
 export const OrderRouteMap: React.FC<OrderRouteMapProps> = ({ start, end, routeCoordinates }) => {
+  const { settings } = useDashboard();
   const mapRef = useRef<HTMLDivElement>(null);
   const mapInstanceRef = useRef<any>(null);
   const polylineRef = useRef<any>(null);
@@ -39,9 +41,21 @@ export const OrderRouteMap: React.FC<OrderRouteMapProps> = ({ start, end, routeC
         attributionControl: false
       }).setView(start, 13);
 
-      L.tileLayer("https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png", {
-        maxZoom: 19
-      }).addTo(map);
+      const mapboxToken = (settings.mapboxToken || process.env.NEXT_PUBLIC_MAPBOX_ACCESS_TOKEN || "").trim();
+      if (mapboxToken.startsWith("pk.")) {
+        L.tileLayer(
+          `https://api.mapbox.com/styles/v1/mapbox/light-v11/tiles/512/{z}/{x}/{y}@2x?access_token=${mapboxToken}`,
+          {
+            tileSize: 512,
+            zoomOffset: -1,
+            maxZoom: 19
+          }
+        ).addTo(map);
+      } else {
+        L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
+          maxZoom: 19
+        }).addTo(map);
+      }
 
       mapInstanceRef.current = map;
 
